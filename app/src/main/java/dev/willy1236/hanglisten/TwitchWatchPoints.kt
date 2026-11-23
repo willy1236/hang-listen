@@ -4,125 +4,134 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
 import java.util.Base64
 
-/** Scoped to PlaybackService. Call with the Twitch channels currently playing in list order. */
+/** Scoped to PlaybackService. Takes playlist order and authenticated playback phases from TwitchPlayback. */
 internal class TwitchWatchPoints(scope: CoroutineScope, private val account: TwitchAccount) {
-    private val playing = MutableStateFlow<List<String>>(emptyList())
+    private class Broadcast {
+        var id: String? = null
+        val claimed = LinkedHashSet<String>()
+    }
+
+    private val broadcasts = mutableMapOf<String, Broadcast>()
     private var cachedSpade: Pair<String, Long>? = null
+    private var currentSession: TwitchAccount.Session? = null
+    private val scheduler = TwitchWatchScheduler(scope, SystemClock::elapsedRealtime, ::report)
 
-    init {
-        scope.launch {
-            // Keep existing timers when a different channel starts or stops playing.
-            account.session.collectLatest { session ->
-                if (session == null) return@collectLatest
-                coroutineScope {
-                    val jobs = mutableMapOf<String, Job>()
-                    playing.collect { channels ->
-                        for (channel in jobs.keys.toList()) {
-                            if (channel !in channels) jobs.remove(channel)?.cancel()
-                        }
-                        for (channel in channels) {
-                            jobs.getOrPut(channel) { launch { track(channel, session) } }
-                        }
-                    }
-                }
+    fun update(session: TwitchAccount.Session?, channels: List<TwitchWatchScheduler.Channel>) {
+        if (currentSession !== session) {
+            scheduler.update(emptyList())
+            broadcasts.clear()
+            currentSession = session
+        }
+        if (session == null) return
+
+        val watching = channels.filter { it.phase != TwitchWatchScheduler.Phase.OFFLINE }
+            .mapTo(mutableSetOf()) { it.login }
+        broadcasts.keys.retainAll(watching)
+        scheduler.update(channels)
+    }
+
+    private suspend fun report(channel: String, permit: TwitchWatchScheduler.Permit) {
+        val session = currentSession ?: return
+        val user = try {
+            gql(
+                session,
+                "VideoPlayerStreamInfoOverlayChannel",
+                "198492e0857f6aedead9665c81c5a06d67b25b58034649687124083ff288597d",
+                JSONObject().put("channel", channel),
+            )?.optJSONObject("user") ?: return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure(channel, "stream lookup", e)
+            return
+        }
+        val broadcastId = user.optJSONObject("stream")?.optString("id")?.takeIf(String::isNotBlank) ?: return
+        val channelId = user.optString("id").takeIf(String::isNotBlank) ?: return
+        if (!permit.active()) return
+        val watched = broadcasts.getOrPut(channel, ::Broadcast)
+        val changed = watched.id != null && watched.id != broadcastId
+        watched.id = broadcastId
+        if (changed) {
+            permit.newBroadcast()
+            return
+        }
+
+        try {
+            val spade = resolveSpade(channel)
+            val event = JSONObject().put("event", "minute-watched").put(
+                "properties",
+                JSONObject()
+                    .put("channel_id", channelId)
+                    .put("broadcast_id", broadcastId)
+                    .put("player", "site")
+                    .put("user_id", session.userId)
+                    .put("live", true)
+                    .put("channel", channel),
+            )
+            val events = JSONArray().put(event).toString().encodeToByteArray()
+            val payload = Base64.getEncoder().encodeToString(events)
+            // Consume one minute at the send boundary. An interrupted read cannot double-send
+            // that minute if Twitch has already seen its request.
+            if (!permit.spendMinute()) return
+            val response = TwitchHttp.postForm(spade, mapOf("data" to payload))
+            if (response.code == 204) {
+                Log.d(TAG, "$channel: watch event HTTP 204")
+            } else {
+                cachedSpade = null
+                Log.w(TAG, "$channel: watch event HTTP ${response.code}")
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure(channel, "watch event", e)
+        }
+
+        if (!permit.active()) return
+        try {
+            claimBonus(channel, channelId, session, watched, permit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure(channel, "bonus check", e)
         }
     }
 
-    fun updatePlaying(channels: List<String>) {
-        playing.value = channels.take(2)
+    private suspend fun claimBonus(
+        channel: String,
+        channelId: String,
+        session: TwitchAccount.Session,
+        watched: Broadcast,
+        permit: TwitchWatchScheduler.Permit,
+    ) {
+        val data = gql(
+            session,
+            "ChannelPointsContext",
+            "7fe050e3761eb2cf258d70ee1a21cbd76fa8cf3d7e7b12fc437e7029d446b5e3",
+            JSONObject().put("channelLogin", channel),
+        )
+        val claim = data?.optJSONObject("community")?.optJSONObject("channel")?.optJSONObject("self")
+            ?.optJSONObject("communityPoints")?.optJSONObject("availableClaim")?.optString("id")
+            ?.takeIf(String::isNotBlank) ?: return
+        if (claim in watched.claimed || !permit.active()) return
+        val result = gql(
+            session,
+            "ClaimCommunityPoints",
+            "46aaeebe02c99afdf4fc97c7c0cba964124bf6b0af229395f1f6d1feed05b3d0",
+            JSONObject().put("input", JSONObject().put("channelID", channelId).put("claimID", claim)),
+        )?.optJSONObject("claimCommunityPoints")
+        if (result == null || !result.isNull("error")) throw IOException("bonus claim rejected")
+        // Retain confirmed IDs across pause and ranking changes. If the outcome was uncertain,
+        // re-query availability first and only retry that same server-issued claim ID.
+        watched.claimed.add(claim)
+        if (watched.claimed.size > 64) watched.claimed.remove(watched.claimed.first())
+        Log.i(TAG, "$channel: bonus claimed")
     }
-
-    private suspend fun track(channel: String, session: TwitchAccount.Session) = coroutineScope {
-        var lastClaim: String? = null
-        while (isActive && account.session.value === session) {
-            delay(WATCH_INTERVAL_MS)
-            var channelId: String? = null
-            try {
-                val data = gql(
-                    session,
-                    "VideoPlayerStreamInfoOverlayChannel",
-                    "198492e0857f6aedead9665c81c5a06d67b25b58034649687124083ff288597d",
-                    JSONObject().put("channel", channel),
-                )
-                val user = data?.optJSONObject("user") ?: continue
-                val stream = user.optJSONObject("stream") ?: continue
-                channelId = user.getString("id")
-                val spade = resolveSpade(channel)
-                if (!isStillWatching(channel, session)) return@coroutineScope
-                val event = JSONObject().put("event", "minute-watched").put(
-                    "properties",
-                    JSONObject()
-                        .put("channel_id", channelId)
-                        .put("broadcast_id", stream.getString("id"))
-                        .put("player", "site")
-                        .put("user_id", session.userId)
-                        .put("live", true)
-                        .put("channel", channel),
-                )
-                val payload = Base64.getEncoder().encodeToString(JSONArray().put(event).toString().toByteArray())
-                val response = TwitchHttp.postForm(spade, mapOf("data" to payload))
-                if (!response.success) {
-                    cachedSpade = null
-                    throw IOException("spade HTTP ${response.code}")
-                }
-                Log.d(TAG, "$channel: watch event accepted (HTTP ${response.code})")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logFailure(channel, "watch event", e)
-            }
-
-            if (!isStillWatching(channel, session)) return@coroutineScope
-            try {
-                val data = gql(
-                    session,
-                    "ChannelPointsContext",
-                    "7fe050e3761eb2cf258d70ee1a21cbd76fa8cf3d7e7b12fc437e7029d446b5e3",
-                    JSONObject().put("channelLogin", channel),
-                )
-                val pointsChannel = data?.optJSONObject("community")?.optJSONObject("channel") ?: continue
-                val points = pointsChannel.optJSONObject("self")?.optJSONObject("communityPoints") ?: continue
-                val claim = points.optJSONObject("availableClaim")?.getString("id") ?: continue
-                if (claim == lastClaim || !isStillWatching(channel, session)) continue
-
-                val claimed = gql(
-                    session,
-                    "ClaimCommunityPoints",
-                    "46aaeebe02c99afdf4fc97c7c0cba964124bf6b0af229395f1f6d1feed05b3d0",
-                    JSONObject().put(
-                        "input",
-                        JSONObject()
-                            .put("channelID", channelId ?: pointsChannel.getString("id"))
-                            .put("claimID", claim),
-                    ),
-                )?.optJSONObject("claimCommunityPoints")
-                if (claimed == null || !claimed.isNull("error")) throw IOException("bonus claim rejected")
-                lastClaim = claim
-                Log.i(TAG, "$channel: bonus claimed")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logFailure(channel, "bonus check", e)
-            }
-        }
-    }
-
-    private fun isStillWatching(channel: String, session: TwitchAccount.Session): Boolean =
-        channel in playing.value && account.session.value === session
 
     private suspend fun resolveSpade(channel: String): String {
         cachedSpade?.let { (url, expiry) -> if (SystemClock.elapsedRealtime() < expiry) return url }
@@ -162,7 +171,6 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
 
     private companion object {
         const val TAG = "TwitchWatchPoints"
-        const val WATCH_INTERVAL_MS = 60_000L
         const val DESKTOP_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
         val SETTINGS_URL = Regex("""https://(?:static\.twitchcdn\.net|assets\.twitch\.tv)/config/settings[^"'\s<>?]*\.js""")
         val SPADE_URL = Regex(""""spade_url"\s*:\s*"([^"]+)"""")

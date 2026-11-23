@@ -317,10 +317,11 @@ class PlaybackService : Service() {
 
     private fun updatePlaybackActivity(entry: Entry) {
         val phase = when {
-            _pausedByUser.value || !hasFocus -> StreamPlayback.Activity.PAUSED
             entry.status == Status.OFFLINE -> StreamPlayback.Activity.OFFLINE
+            _pausedByUser.value || !hasFocus -> StreamPlayback.Activity.PAUSED
             entry.status == Status.ERROR || entry.status == Status.RESOLVING -> StreamPlayback.Activity.RECONNECTING
-            entry.player.isPlaying && !entry.playback.inAd -> StreamPlayback.Activity.PLAYING
+            entry.playback.inAd -> StreamPlayback.Activity.AD_BREAK
+            entry.player.isPlaying -> StreamPlayback.Activity.PLAYING
             else -> StreamPlayback.Activity.BUFFERING
         }
         entry.playback.update(phase)

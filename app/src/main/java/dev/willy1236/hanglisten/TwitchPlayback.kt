@@ -36,11 +36,18 @@ internal class TwitchPlayback(context: Context, private val scope: CoroutineScop
 
     private fun updatePoints() {
         val identity = account.session.value
-        points.updatePlaying(bindings.values.mapNotNull { channel ->
-            channel.login.takeIf {
-                identity != null && channel.authenticated === identity && channel.activity == StreamPlayback.Activity.PLAYING
+        val channels = bindings.values.map { channel ->
+            val phase = when {
+                channel.activity == StreamPlayback.Activity.OFFLINE -> TwitchWatchScheduler.Phase.OFFLINE
+                identity == null || channel.authenticated !== identity -> TwitchWatchScheduler.Phase.HELD
+                channel.activity == StreamPlayback.Activity.PLAYING -> TwitchWatchScheduler.Phase.PLAYING
+                channel.activity == StreamPlayback.Activity.BUFFERING -> TwitchWatchScheduler.Phase.BUFFERING
+                channel.activity == StreamPlayback.Activity.AD_BREAK -> TwitchWatchScheduler.Phase.AD
+                else -> TwitchWatchScheduler.Phase.HELD
             }
-        })
+            TwitchWatchScheduler.Channel(channel.login, phase)
+        }
+        points.update(identity, channels)
     }
 
     private inner class Channel(

@@ -6,7 +6,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 
 internal interface StreamPlayback {
-    enum class Activity { PLAYING, BUFFERING, PAUSED, RECONNECTING, OFFLINE }
+    enum class Activity { PLAYING, BUFFERING, AD_BREAK, PAUSED, RECONNECTING, OFFLINE }
 
     val inAd: Boolean get() = false
     val note: String? get() = null

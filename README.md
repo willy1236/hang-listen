@@ -26,7 +26,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 | `TwitchAccount.kt`、`TwitchTokenSession.kt`、`TwitchTokenVault.kt` | Device Code 登入、OAuth 驗證和輪換、Keystore 加密憑證儲存 |
 | `StreamPlayback.kt`、`TwitchPlayback.kt` | 將串流接到播放器，管理 Twitch 登入播放、匿名回退及重新嘗試 |
 | `TwitchHls.kt`、`TwitchAdFilter.kt` | Twitch 專用 HLS parser，將辨識出的廣告片段標為 HLS gap |
-| `TwitchWatchPoints.kt` | 隨前景服務回報實際播放的 Twitch 台，並查詢及領取額外台點 |
+| `TwitchWatchPoints.kt`、`TwitchWatchScheduler.kt` | 依有效播放時間回報 Twitch 觀看，並查詢及領取額外台點 |
 | `YouTubeResolver.kt` | 頻道 → `/live` 頁面找出在播的影片 → NewPipeExtractor 取 HLS 主清單 → 挑出分開的音訊播放清單 |
 | `PlaybackService.kt` | 前景服務（`mediaPlayback`），裡面每台一個 ExoPlayer；統一管理音訊焦點、通知、斷線重試，並記下正在播的台 |
 | `ChannelHistory.kt` | 加過的頻道紀錄（最近加的在前，最多 30 個），存的是 `StreamSource.key` |
@@ -38,7 +38,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 - **只抓音訊**：優先選 Twitch 的 `audio_only` 或 YouTube 的獨立音訊 HLS 清單。只有混合變體時，選頻寬最低的清單並關掉影像軌。
 - **Twitch 廣告**：登入後以帳號身分請求播放憑證，讓 Twitch 判定 Turbo 或訂閱權益。Media3 略過標為 gap 的媒體片段，並在插播後出現直播內容時跳到可播的位置。插播期間頻道卡片顯示「插播中」。
 - **Twitch 帳號**：憑證由 Android Keystore 加密，存於不參與備份與裝置移轉的私有目錄。App 會驗證並輪換 token；輪換時沿用工作階段。憑證無法恢復時，App 回退匿名播放並提示重新登入。
-- **台點**：登入後，前景服務約每分鐘為正在播放的 Twitch 台回報觀看，並查詢、領取可用的額外獎勵。暫停或移除時停止追蹤。OAuth token 失效時會繼續匿名播放並提示重新登入。
+- **台點**：以登入身分播放每滿一分鐘就回報觀看，並查詢、領取可用的額外獎勵。插播、緩衝、暫停、重連及匿名播放期間停止計時。移除、下播、換直播場次或登出會清除已累計的時間。登入播放暫時不可用時會標示匿名播放，並在背景重試登入來源。
 - **自動重連**：token 過期、斷線、下播都會重新解析；錯誤時退避 5 秒到最多 2 分鐘，未開台則每分鐘檢查一次。
 - **背景存活**：前景服務加 `WAKE_MODE_NETWORK`（持有 CPU 與 Wi-Fi wake lock）；滑掉 App 不會停。
 - **接著播**：正在播的台與音量會存起來，App 被滑掉、被系統砍掉或重開機後再打開，會自動接著播。按「全部停止」或移除到一台不剩則不會。
@@ -48,7 +48,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 - 播放、台點及 Device Code 登入使用 Twitch 的非公開介面及 Android TV Client ID。這個 Client ID 屬於 Twitch，Twitch 開放的自有應用註冊流程不提供等效的第一方 TV 授權。Twitch 變更權限或介面時，功能可能失效。
 - YouTube 靠 NewPipeExtractor 解析，YouTube 改版時要升級它的版本。
 - YouTube 只支援直播，一般影片與已結束的直播會顯示未開台。
-- 台點依清單順序追蹤目前正在播放的前兩個 Twitch 台。匿名播放沒有台點，App 不處理 Drops。
+- 掛聽依清單順序最多追蹤兩個登入播放的 Twitch 台，觀看回報與 bonus 查詢均採同一選台策略。暫停或重連會讓出名額，插播與最初 15 秒的緩衝會保留名額。未選入的台保留已有的計時，重新選入時接著算。Twitch 實際入帳由伺服器決定。App 不處理 Drops。
 - 廣告辨識依賴 Twitch 播放清單的標記。跳過廣告時可能短暫靜音或緩衝，主播直接播進節目的廣告無法辨識。Twitch 播放使用完整 HLS 片段，直播延遲可能比低延遲模式長。
 - 小米、三星等廠牌除了電池最佳化還有各自的背景限制（自啟動、鎖定最近任務），需要手動放行。
 - 要支援其他平台，在 `StreamSource` 加一個實作並在 `parse()` 接上即可。
