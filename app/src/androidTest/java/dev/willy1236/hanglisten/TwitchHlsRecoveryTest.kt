@@ -2,6 +2,7 @@ package dev.willy1236.hanglisten
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Bundle
@@ -133,23 +134,32 @@ class TwitchHlsRecoveryTest : Instrumentation() {
             override fun getNoBackupFilesDir() = directory
         }
         val vault = TwitchTokenVault(isolated)
+        val legacyName = "twitch_vault_instrumentation_legacy"
+        val legacy = targetContext.getSharedPreferences(legacyName, Context.MODE_PRIVATE)
+        vault.clear()
         val result = try {
-            fun save(access: String, refresh: String) = vault.write(
-                TwitchTokenVault.Stored("fixture", "123", TwitchTokenSession.Tokens(access, refresh, 123456)),
+            check(legacy.edit().putString("token", "fixture-access").putString("refresh_token", "fixture-refresh")
+                .putString("login", "fixture").putString("user_id", "123").putString("device_id", "fixture-device").commit())
+            val migrated = requireNotNull(vault.restore(legacy))
+            check(migrated.tokens.access == "fixture-access" && migrated.tokens.refresh == "fixture-refresh")
+            check(legacy.all.keys == setOf("device_id"))
+            val oldBytes = File(directory, "twitch-session").readBytes().decodeToString()
+            check("fixture-access" !in oldBytes && "fixture-refresh" !in oldBytes)
+            vault.write(
+                TwitchTokenVault.Stored("fixture", "123", TwitchTokenSession.Tokens("new-access", "new-refresh", 123456)),
             )
-            save("fixture-access", "fixture-refresh")
-            save("new-access", "new-refresh")
             val bytes = File(directory, "twitch-session").readBytes().decodeToString()
             check(listOf("fixture-access", "fixture-refresh", "new-access", "new-refresh").none { it in bytes })
-            val restored = requireNotNull(vault.read())
+            val restored = requireNotNull(vault.restore(legacy))
             check(restored.tokens.access == "new-access" && restored.tokens.refresh == "new-refresh")
-            status.putString("stream", "\nPASS: Android Keystore ciphertext and atomic access/refresh pair replacement\n")
+            status.putString("stream", "\nPASS: legacy plaintext removed, Android Keystore ciphertext, atomic pair replacement\n")
             Activity.RESULT_OK
         } catch (e: Exception) {
             status.putString("stream", "\nFAIL: ${e.message}\n")
             Activity.RESULT_CANCELED
         } finally {
             vault.clear()
+            targetContext.deleteSharedPreferences(legacyName)
             directory.delete()
         }
         finish(result, status)

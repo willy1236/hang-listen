@@ -94,29 +94,13 @@ internal class TwitchAccount private constructor(context: Context) {
 
     private fun restore() {
         try {
-            val saved = vault.read() ?: legacyCredential()?.also(vault::write)
+            val saved = vault.restore(prefs)
             if (saved != null) install(saved, firstCheckInMs = 0)
         } catch (e: IOException) {
             vault.clear()
             _state.value = State(message = "無法讀取 Twitch 登入資料，請重新登入")
             Log.w(TAG, "Stored Twitch authorization could not be restored")
-        } finally {
-            if (prefs.contains("token") || prefs.contains("refresh_token") ||
-                prefs.contains("login") || prefs.contains("user_id")
-            ) {
-                val cleared = prefs.edit().remove("token").remove("refresh_token")
-                    .remove("login").remove("user_id").commit()
-                if (!cleared) Log.w(TAG, "Legacy Twitch credential removal could not be persisted")
-            }
         }
-    }
-
-    private fun legacyCredential(): TwitchTokenVault.Stored? {
-        val access = prefs.getString("token", null) ?: return null
-        val login = prefs.getString("login", null) ?: return null
-        val userId = prefs.getString("user_id", null) ?: return null
-        val refresh = prefs.getString("refresh_token", null)
-        return TwitchTokenVault.Stored(login, userId, TwitchTokenSession.Tokens(access, refresh, null))
     }
 
     private fun install(stored: TwitchTokenVault.Stored, firstCheckInMs: Long) {

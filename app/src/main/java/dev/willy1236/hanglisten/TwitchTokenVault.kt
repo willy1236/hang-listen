@@ -1,9 +1,11 @@
 package dev.willy1236.hanglisten
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
@@ -20,7 +22,24 @@ internal class TwitchTokenVault(context: Context) {
 
     private val file = AtomicFile(File(context.noBackupFilesDir, "twitch-session"))
 
-    fun read(): Stored? = protect {
+    fun restore(legacy: SharedPreferences): Stored? {
+        try {
+            read()?.let { return it }
+            val access = legacy.getString("token", null) ?: return null
+            val login = legacy.getString("login", null) ?: return null
+            val userId = legacy.getString("user_id", null) ?: return null
+            val refresh = legacy.getString("refresh_token", null)
+            return Stored(login, userId, TwitchTokenSession.Tokens(access, refresh, null)).also(::write)
+        } finally {
+            if (LEGACY_KEYS.any(legacy::contains)) {
+                val editor = legacy.edit()
+                LEGACY_KEYS.forEach(editor::remove)
+                if (!editor.commit()) Log.w("TwitchAccount", "Legacy Twitch credential removal could not be persisted")
+            }
+        }
+    }
+
+    private fun read(): Stored? = protect {
         val encrypted = try {
             file.readFully()
         } catch (_: FileNotFoundException) {
@@ -86,5 +105,6 @@ internal class TwitchTokenVault(context: Context) {
     private companion object {
         const val ALGORITHM = "AES/GCM/NoPadding"
         const val KEY_ALIAS = "HangListen.TwitchSession.v1"
+        val LEGACY_KEYS = listOf("token", "refresh_token", "login", "user_id")
     }
 }
