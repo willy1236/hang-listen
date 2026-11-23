@@ -25,8 +25,8 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
     init {
         scope.launch {
             // Keep existing timers when a different channel starts or stops playing.
-            account.credential.collectLatest { credential ->
-                if (credential == null) return@collectLatest
+            account.session.collectLatest { session ->
+                if (session == null) return@collectLatest
                 coroutineScope {
                     val jobs = mutableMapOf<String, Job>()
                     playing.collect { channels ->
@@ -34,7 +34,7 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
                             if (channel !in channels) jobs.remove(channel)?.cancel()
                         }
                         for (channel in channels) {
-                            jobs.getOrPut(channel) { launch { track(channel, credential) } }
+                            jobs.getOrPut(channel) { launch { track(channel, session) } }
                         }
                     }
                 }
@@ -46,30 +46,30 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         playing.value = channels.take(2)
     }
 
-    private suspend fun track(channel: String, credential: TwitchAccount.Credential) = coroutineScope {
+    private suspend fun track(channel: String, session: TwitchAccount.Session) = coroutineScope {
         var lastClaim: String? = null
-        while (isActive && account.credential.value === credential) {
+        while (isActive && account.session.value === session) {
             delay(WATCH_INTERVAL_MS)
             var channelId: String? = null
             try {
                 val data = gql(
-                    credential,
+                    session,
                     "VideoPlayerStreamInfoOverlayChannel",
                     "198492e0857f6aedead9665c81c5a06d67b25b58034649687124083ff288597d",
                     JSONObject().put("channel", channel),
                 )
-                val user = data.optJSONObject("user") ?: continue
+                val user = data?.optJSONObject("user") ?: continue
                 val stream = user.optJSONObject("stream") ?: continue
                 channelId = user.getString("id")
                 val spade = resolveSpade(channel)
-                if (!isStillWatching(channel, credential)) return@coroutineScope
+                if (!isStillWatching(channel, session)) return@coroutineScope
                 val event = JSONObject().put("event", "minute-watched").put(
                     "properties",
                     JSONObject()
                         .put("channel_id", channelId)
                         .put("broadcast_id", stream.getString("id"))
                         .put("player", "site")
-                        .put("user_id", credential.userId)
+                        .put("user_id", session.userId)
                         .put("live", true)
                         .put("channel", channel),
                 )
@@ -80,30 +80,27 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
                     throw IOException("spade HTTP ${response.code}")
                 }
                 Log.d(TAG, "$channel: watch event accepted (HTTP ${response.code})")
-            } catch (e: TwitchHttp.AuthRejected) {
-                account.reject(credential)
-                return@coroutineScope
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logFailure(channel, "watch event", e)
             }
 
-            if (!isStillWatching(channel, credential)) return@coroutineScope
+            if (!isStillWatching(channel, session)) return@coroutineScope
             try {
                 val data = gql(
-                    credential,
+                    session,
                     "ChannelPointsContext",
                     "7fe050e3761eb2cf258d70ee1a21cbd76fa8cf3d7e7b12fc437e7029d446b5e3",
                     JSONObject().put("channelLogin", channel),
                 )
-                val pointsChannel = data.optJSONObject("community")?.optJSONObject("channel") ?: continue
+                val pointsChannel = data?.optJSONObject("community")?.optJSONObject("channel") ?: continue
                 val points = pointsChannel.optJSONObject("self")?.optJSONObject("communityPoints") ?: continue
                 val claim = points.optJSONObject("availableClaim")?.getString("id") ?: continue
-                if (claim == lastClaim || !isStillWatching(channel, credential)) continue
+                if (claim == lastClaim || !isStillWatching(channel, session)) continue
 
                 val claimed = gql(
-                    credential,
+                    session,
                     "ClaimCommunityPoints",
                     "46aaeebe02c99afdf4fc97c7c0cba964124bf6b0af229395f1f6d1feed05b3d0",
                     JSONObject().put(
@@ -112,13 +109,10 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
                             .put("channelID", channelId ?: pointsChannel.getString("id"))
                             .put("claimID", claim),
                     ),
-                ).optJSONObject("claimCommunityPoints")
+                )?.optJSONObject("claimCommunityPoints")
                 if (claimed == null || !claimed.isNull("error")) throw IOException("bonus claim rejected")
                 lastClaim = claim
                 Log.i(TAG, "$channel: bonus claimed")
-            } catch (e: TwitchHttp.AuthRejected) {
-                account.reject(credential)
-                return@coroutineScope
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -127,8 +121,8 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         }
     }
 
-    private fun isStillWatching(channel: String, credential: TwitchAccount.Credential): Boolean =
-        channel in playing.value && account.credential.value === credential
+    private fun isStillWatching(channel: String, session: TwitchAccount.Session): Boolean =
+        channel in playing.value && account.session.value === session
 
     private suspend fun resolveSpade(channel: String): String {
         cachedSpade?.let { (url, expiry) -> if (SystemClock.elapsedRealtime() < expiry) return url }
@@ -149,17 +143,17 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
     }
 
     private suspend fun gql(
-        credential: TwitchAccount.Credential,
+        session: TwitchAccount.Session,
         operation: String,
         hash: String,
         variables: JSONObject,
-    ): JSONObject = TwitchHttp.graphql(
+    ): JSONObject? = account.graphql(
         JSONObject().put("operationName", operation)
             .put("variables", variables)
             .put("extensions", JSONObject().put(
                 "persistedQuery", JSONObject().put("version", 1).put("sha256Hash", hash),
             )),
-        credential,
+        session,
     )
 
     private fun logFailure(channel: String, operation: String, error: Exception) {

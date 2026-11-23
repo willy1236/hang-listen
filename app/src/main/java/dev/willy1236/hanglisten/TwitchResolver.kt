@@ -43,9 +43,14 @@ object TwitchResolver {
 
     internal suspend fun resolveAudioUrl(
         channel: String,
-        credential: TwitchAccount.Credential? = null,
-    ): String {
-        val (token, sig) = fetchAccessToken(channel, credential)
+        graphql: (suspend (JSONObject) -> JSONObject?)? = null,
+    ): String? {
+        val request = accessTokenRequest(channel)
+        val data = (if (graphql == null) TwitchHttp.graphql(request) else graphql(request)) ?: return null
+        val access = data.optJSONObject("streamPlaybackAccessToken")
+            ?: throw IOException("找不到頻道 $channel")
+        val token = access.getString("value")
+        val sig = access.getString("signature")
 
         val usherUrl = Uri.parse("https://usher.ttvnw.net/api/channel/hls/$channel.m3u8")
             .buildUpon()
@@ -61,17 +66,14 @@ object TwitchResolver {
             .build()
             .toString()
 
-        val (code, body) = TwitchHttp.get(usherUrl)
-        if (code == 404) throw OfflineException("$channel 目前沒有開台")
-        if (code !in 200..299) throw IOException("usher HTTP $code")
-        return pickAudioOnly(body, usherUrl)
+        val response = TwitchHttp.get(usherUrl)
+        if (response.code == 404) throw OfflineException("$channel 目前沒有開台")
+        if (!response.success) throw IOException("usher HTTP ${response.code}")
+        return pickAudioOnly(response.body, usherUrl)
     }
 
-    private suspend fun fetchAccessToken(
-        channel: String,
-        credential: TwitchAccount.Credential?,
-    ): Pair<String, String> {
-        val payload = JSONObject()
+    private fun accessTokenRequest(channel: String): JSONObject =
+        JSONObject()
             .put("operationName", "PlaybackAccessToken_Template")
             .put("query", QUERY)
             .put(
@@ -83,12 +85,6 @@ object TwitchResolver {
                     .put("vodID", "")
                     .put("playerType", "site"),
             )
-
-        val data = TwitchHttp.graphql(payload, credential)
-        val token = data.optJSONObject("streamPlaybackAccessToken")
-            ?: throw IOException("找不到頻道 $channel")
-        return token.getString("value") to token.getString("signature")
-    }
 
     /** 優先挑 audio_only；沒有的話退而求其次挑頻寬最低的變體。 */
     private fun pickAudioOnly(master: String, baseUrl: String): String {

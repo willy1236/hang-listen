@@ -14,7 +14,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 需要 JDK 17 以上（可用 Android Studio 內附的 `jbr`）。依賴版本：AGP 8.7.3、Kotlin 2.1.0、Media3 1.5.1、NewPipeExtractor 0.26.5（JitPack）、compileSdk 35、minSdk 26。
 已在 Android 11、14 模擬器上測試過。
 
-執行 `./gradlew :app:testTwitchUnit` 驗證 Twitch HLS 廣告清單處理。
+執行 `./gradlew testDebugUnitTest` 驗證 Twitch HLS、帳號與台點邏輯。長插播回復測試可用 `./gradlew assembleDebug assembleDebugAndroidTest` 建置並安裝兩個 APK，再執行 `adb shell am instrument -w dev.willy1236.hanglisten.test/dev.willy1236.hanglisten.TwitchHlsRecoveryTest`。
 
 ## 架構
 
@@ -23,7 +23,8 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 | `StreamSource.kt` | 把輸入解析成 Twitch 或 YouTube 來源，提供存檔用的 key、顯示名稱與解析音訊網址的入口 |
 | `TwitchResolver.kt` | 以匿名或登入身分取播放 token，再從 usher 主清單挑出 `audio_only` 播放清單網址 |
 | `TwitchHttp.kt` | Twitch OAuth、GraphQL 和設定檔共用的 HTTP 請求 |
-| `TwitchAccount.kt` | Device Code 登入、App 私有儲存、OAuth token 驗證及登出 |
+| `TwitchAccount.kt`、`TwitchTokenSession.kt`、`TwitchTokenVault.kt` | Device Code 登入、OAuth 驗證和輪換、Keystore 加密憑證儲存 |
+| `StreamPlayback.kt`、`TwitchPlayback.kt` | 將串流接到播放器，管理 Twitch 登入播放、匿名回退及重新嘗試 |
 | `TwitchHls.kt`、`TwitchAdFilter.kt` | Twitch 專用 HLS parser，將辨識出的廣告片段標為 HLS gap |
 | `TwitchWatchPoints.kt` | 隨前景服務回報實際播放的 Twitch 台，並查詢及領取額外台點 |
 | `YouTubeResolver.kt` | 頻道 → `/live` 頁面找出在播的影片 → NewPipeExtractor 取 HLS 主清單 → 挑出分開的音訊播放清單 |
@@ -35,7 +36,8 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 
 - **多台不互搶**：每個 ExoPlayer 都關掉自己的音訊焦點處理（`handleAudioFocus = false`），改由服務統一向系統要一次焦點。來電時全部暫停、結束後自動恢復；其他 App 開始播音樂時全部暫停。
 - **只抓音訊**：優先選 Twitch 的 `audio_only` 或 YouTube 的獨立音訊 HLS 清單。只有混合變體時，選頻寬最低的清單並關掉影像軌。
-- **Twitch 廣告**：登入後以帳號身分請求播放憑證，讓 Twitch 判定 Turbo 或訂閱權益。媒體清單中辨識出的廣告以 `#EXT-X-GAP` 標記，ExoPlayer 保留原本的序號和時間軸，略過廣告媒體片段。
+- **Twitch 廣告**：登入後以帳號身分請求播放憑證，讓 Twitch 判定 Turbo 或訂閱權益。Media3 略過標為 gap 的媒體片段，並在插播後出現直播內容時跳到可播的位置。插播期間頻道卡片顯示「插播中」。
+- **Twitch 帳號**：憑證由 Android Keystore 加密，存於不參與備份與裝置移轉的私有目錄。App 會驗證並輪換 token；輪換時沿用工作階段。憑證無法恢復時，App 回退匿名播放並提示重新登入。
 - **台點**：登入後，前景服務約每分鐘為正在播放的 Twitch 台回報觀看，並查詢、領取可用的額外獎勵。暫停或移除時停止追蹤。OAuth token 失效時會繼續匿名播放並提示重新登入。
 - **自動重連**：token 過期、斷線、下播都會重新解析；錯誤時退避 5 秒到最多 2 分鐘，未開台則每分鐘檢查一次。
 - **背景存活**：前景服務加 `WAKE_MODE_NETWORK`（持有 CPU 與 Wi-Fi wake lock）；滑掉 App 不會停。
@@ -43,7 +45,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 
 ## 已知限制
 
-- 使用 Twitch 網頁播放器的非官方介面，Twitch 改版可能失效。
+- 播放、台點及 Device Code 登入使用 Twitch 的非公開介面及 Android TV Client ID。這個 Client ID 屬於 Twitch，Twitch 開放的自有應用註冊流程不提供等效的第一方 TV 授權。Twitch 變更權限或介面時，功能可能失效。
 - YouTube 靠 NewPipeExtractor 解析，YouTube 改版時要升級它的版本。
 - YouTube 只支援直播，一般影片與已結束的直播會顯示未開台。
 - 台點依清單順序追蹤目前正在播放的前兩個 Twitch 台。匿名播放沒有台點，App 不處理 Drops。
