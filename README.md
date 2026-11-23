@@ -4,6 +4,8 @@ Android App：同時掛多個 Twitch、YouTube 直播，只播聲音，關螢幕
 
 YouTube 可輸入 `@handle`、頻道網址（`/@handle`、`/channel/UC…`）或直播影片網址（`watch?v=`、`/live/`、`youtu.be/`）。輸入頻道時會自動找它現在在播的直播，下播後再開台也會自動接上。
 
+Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch」，開啟 [Twitch 啟用頁](https://www.twitch.tv/activate) 輸入代碼並授權，再回到掛聽確認帳號已顯示。
+
 ## 建置
 
 1. 用 Android Studio 開啟這個資料夾，等 Gradle Sync 完成
@@ -12,21 +14,29 @@ YouTube 可輸入 `@handle`、頻道網址（`/@handle`、`/channel/UC…`）或
 需要 JDK 17 以上（可用 Android Studio 內附的 `jbr`）。依賴版本：AGP 8.7.3、Kotlin 2.1.0、Media3 1.5.1、NewPipeExtractor 0.26.5（JitPack）、compileSdk 35、minSdk 26。
 已在 Android 11、14 模擬器上測試過。
 
+執行 `./gradlew :app:testTwitchUnit` 驗證 Twitch HLS 廣告清單處理。
+
 ## 架構
 
 | 檔案 | 作用 |
 |---|---|
 | `StreamSource.kt` | 把輸入解析成 Twitch 或 YouTube 來源，提供存檔用的 key、顯示名稱與解析音訊網址的入口 |
-| `TwitchResolver.kt` | 頻道 → GQL 取 token → usher 主清單 → 挑出 `audio_only` 播放清單網址 |
+| `TwitchResolver.kt` | 以匿名或登入身分取播放 token，再從 usher 主清單挑出 `audio_only` 播放清單網址 |
+| `TwitchHttp.kt` | Twitch OAuth、GraphQL 和設定檔共用的 HTTP 請求 |
+| `TwitchAccount.kt` | Device Code 登入、App 私有儲存、OAuth token 驗證及登出 |
+| `TwitchHls.kt`、`TwitchAdFilter.kt` | Twitch 專用 HLS parser，將辨識出的廣告片段標為 HLS gap |
+| `TwitchWatchPoints.kt` | 隨前景服務回報實際播放的 Twitch 台，並查詢及領取額外台點 |
 | `YouTubeResolver.kt` | 頻道 → `/live` 頁面找出在播的影片 → NewPipeExtractor 取 HLS 主清單 → 挑出分開的音訊播放清單 |
 | `PlaybackService.kt` | 前景服務（`mediaPlayback`），裡面每台一個 ExoPlayer；統一管理音訊焦點、通知、斷線重試，並記下正在播的台 |
 | `ChannelHistory.kt` | 加過的頻道紀錄（最近加的在前，最多 30 個），存的是 `StreamSource.key` |
-| `MainActivity.kt` | Compose UI：加台、最近加過的台（點一下加回）、各台音量、全部暫停／停止、電池最佳化提醒 |
+| `MainActivity.kt` | Compose UI：Twitch 登入與登出、加台、最近加過的台、各台音量、全部暫停／停止、電池最佳化提醒 |
 
 重點設計：
 
 - **多台不互搶**：每個 ExoPlayer 都關掉自己的音訊焦點處理（`handleAudioFocus = false`），改由服務統一向系統要一次焦點。來電時全部暫停、結束後自動恢復；其他 App 開始播音樂時全部暫停。
-- **只抓音訊**：直接播 Twitch 的 `audio_only` 媒體清單；YouTube 直播的 HLS 主清單裡音訊與影像是分開的，同樣挑出音訊那份來播，沒有分開時才退回頻寬最低的影音混合變體。若把主清單丟給 ExoPlayer，它會在有影像變體時把純音訊變體濾掉，所以由 `TwitchResolver` 自己挑。插播廣告時 `audio_only` 清單裡也會夾帶影像片段，因此每個 player 都關掉影像軌，避免多台同時開硬體影像解碼器而卡住。
+- **只抓音訊**：優先選 Twitch 的 `audio_only` 或 YouTube 的獨立音訊 HLS 清單。只有混合變體時，選頻寬最低的清單並關掉影像軌。
+- **Twitch 廣告**：登入後以帳號身分請求播放憑證，讓 Twitch 判定 Turbo 或訂閱權益。媒體清單中辨識出的廣告以 `#EXT-X-GAP` 標記，ExoPlayer 保留原本的序號和時間軸，略過廣告媒體片段。
+- **台點**：登入後，前景服務約每分鐘為正在播放的 Twitch 台回報觀看，並查詢、領取可用的額外獎勵。暫停或移除時停止追蹤。OAuth token 失效時會繼續匿名播放並提示重新登入。
 - **自動重連**：token 過期、斷線、下播都會重新解析；錯誤時退避 5 秒到最多 2 分鐘，未開台則每分鐘檢查一次。
 - **背景存活**：前景服務加 `WAKE_MODE_NETWORK`（持有 CPU 與 Wi-Fi wake lock）；滑掉 App 不會停。
 - **接著播**：正在播的台與音量會存起來，App 被滑掉、被系統砍掉或重開機後再打開，會自動接著播。按「全部停止」或移除到一台不剩則不會。
@@ -36,8 +46,8 @@ YouTube 可輸入 `@handle`、頻道網址（`/@handle`、`/channel/UC…`）或
 - 使用 Twitch 網頁播放器的非官方介面，Twitch 改版可能失效。
 - YouTube 靠 NewPipeExtractor 解析，YouTube 改版時要升級它的版本。
 - YouTube 只支援直播，一般影片與已結束的直播會顯示未開台。
-- 不登入帳號，所以**不會累積台點或 Drops**，只是在聽。
-- 會聽到 Twitch 插入的廣告。
+- 台點依清單順序追蹤目前正在播放的前兩個 Twitch 台。匿名播放沒有台點，App 不處理 Drops。
+- 廣告辨識依賴 Twitch 播放清單的標記。跳過廣告時可能短暫靜音或緩衝，主播直接播進節目的廣告無法辨識。Twitch 播放使用完整 HLS 片段，直播延遲可能比低延遲模式長。
 - 小米、三星等廠牌除了電池最佳化還有各自的背景限制（自啟動、鎖定最近任務），需要手動放行。
 - 要支援其他平台，在 `StreamSource` 加一個實作並在 `parse()` 接上即可。
 

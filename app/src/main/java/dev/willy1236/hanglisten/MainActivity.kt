@@ -1,6 +1,7 @@
 package dev.willy1236.hanglisten
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.CardDefaults
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     private var service by mutableStateOf<PlaybackService?>(null)
     private val history by lazy { ChannelHistory(this) }
+    private val twitchAccount by lazy { TwitchAccount.get(this) }
     private var ignoringBatteryOptimization by mutableStateOf(true)
 
     private val connection = object : ServiceConnection {
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     service = service,
                     history = history,
+                    twitchAccount = twitchAccount,
                     ignoringBatteryOptimization = ignoringBatteryOptimization,
                     onRequestBatteryExemption = ::requestBatteryExemption,
                 )
@@ -145,6 +149,7 @@ private fun AppTheme(content: @Composable () -> Unit) {
 private fun MainScreen(
     service: PlaybackService?,
     history: ChannelHistory,
+    twitchAccount: TwitchAccount,
     ignoringBatteryOptimization: Boolean,
     onRequestBatteryExemption: () -> Unit,
 ) {
@@ -165,7 +170,13 @@ private fun MainScreen(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("掛聽", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("掛聽", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                TwitchAccountControl(twitchAccount)
+            }
 
             if (!ignoringBatteryOptimization) {
                 Card(
@@ -261,6 +272,55 @@ private fun MainScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TwitchAccountControl(account: TwitchAccount) {
+    val state by account.state.collectAsState()
+    val context = LocalContext.current
+    val login = state.login
+    if (login == null) {
+        Column(horizontalAlignment = Alignment.End) {
+            TextButton(onClick = account::signIn) { Text("登入 Twitch") }
+            state.message?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    } else {
+        Text(login, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = account::signOut) { Text("登出") }
+    }
+
+    val code = state.code
+    if (state.requestingCode || code != null) {
+        AlertDialog(
+            onDismissRequest = account::cancelSignIn,
+            title = { Text("登入 Twitch") },
+            text = {
+                if (code == null) {
+                    Text("正在取得登入代碼")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("請前往 twitch.tv/activate 輸入代碼")
+                        Text(code, style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = code != null,
+                    onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TwitchAccount.ACTIVATE_URL)))
+                        } catch (_: ActivityNotFoundException) {
+                            // The displayed address and code also work on another device.
+                        }
+                    },
+                ) { Text("開啟啟用頁") }
+            },
+            dismissButton = { TextButton(onClick = account::cancelSignIn) { Text("取消") } },
+        )
     }
 }
 

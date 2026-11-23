@@ -12,6 +12,8 @@ import android.media.AudioManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +23,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +35,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * 一個前景服務裡同時跑 N 個 ExoPlayer。
@@ -87,6 +92,8 @@ class PlaybackService : Service() {
     val pausedByUser: StateFlow<Boolean> = _pausedByUser.asStateFlow()
 
     private lateinit var audioManager: AudioManager
+    private lateinit var twitchAccount: TwitchAccount
+    private lateinit var twitchWatchPoints: TwitchWatchPoints
     private var focusRequest: AudioFocusRequest? = null
     private var hasFocus = false
     private var resumeOnFocusGain = false
@@ -97,6 +104,13 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(AudioManager::class.java)
+        twitchAccount = TwitchAccount.get(this)
+        twitchWatchPoints = TwitchWatchPoints(scope, twitchAccount)
+        scope.launch {
+            twitchAccount.credential.drop(1).collect {
+                entries.values.filter { it.source is StreamSource.Twitch }.forEach(::load)
+            }
+        }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "播放中", NotificationManager.IMPORTANCE_LOW),
         )
@@ -116,13 +130,13 @@ class PlaybackService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) = Unit
 
     override fun onDestroy() {
+        scope.cancel()
         entries.values.forEach {
             it.job?.cancel()
             it.player.release()
         }
         entries.clear()
         abandonFocus()
-        scope.cancel()
         super.onDestroy()
     }
 
@@ -164,6 +178,7 @@ class PlaybackService : Service() {
         val entry = entries.remove(id) ?: return
         entry.job?.cancel()
         entry.player.release()
+        updateTwitchTracking()
         publish()
         if (entries.isEmpty()) shutdown()
     }
@@ -193,11 +208,13 @@ class PlaybackService : Service() {
     }
 
     fun stopAll() {
-        entries.values.forEach {
+        val stopping = entries.values.toList()
+        entries.clear()
+        updateTwitchTracking()
+        stopping.forEach {
             it.job?.cancel()
             it.player.release()
         }
-        entries.clear()
         publish()
         shutdown()
     }
@@ -223,19 +240,29 @@ class PlaybackService : Service() {
                 .build()
         }
 
+    @OptIn(UnstableApi::class)
     private fun load(entry: Entry) {
         entry.job?.cancel()
+        entry.player.stop()
         setStatus(entry, Status.RESOLVING)
         entry.job = scope.launch {
             try {
-                val url = entry.source.resolveAudioUrl()
+                val source = entry.source
+                val url = if (source is StreamSource.Twitch) {
+                    resolveTwitchUrl(source.login)
+                } else {
+                    source.resolveAudioUrl()
+                }
                 if (!entries.containsKey(entry.id)) return@launch
-                entry.player.setMediaItem(
-                    MediaItem.Builder()
-                        .setUri(url)
-                        .setMimeType(MimeTypes.APPLICATION_M3U8)
-                        .build(),
-                )
+                val item = MediaItem.Builder()
+                    .setUri(url)
+                    .setMimeType(MimeTypes.APPLICATION_M3U8)
+                    .build()
+                if (source is StreamSource.Twitch) {
+                    entry.player.setMediaSource(TwitchHls.mediaSource(this@PlaybackService, item, source.login))
+                } else {
+                    entry.player.setMediaItem(item)
+                }
                 entry.player.volume = entry.volume * duckFactor
                 entry.player.playWhenReady = hasFocus && !_pausedByUser.value
                 entry.player.prepare()
@@ -249,6 +276,21 @@ class PlaybackService : Service() {
                 retryLater(entry, nextBackoff(entry))
             }
         }
+    }
+
+    private suspend fun resolveTwitchUrl(channel: String): String {
+        val credential = twitchAccount.credential.value
+            ?: return TwitchResolver.resolveAudioUrl(channel)
+        try {
+            return TwitchResolver.resolveAudioUrl(channel, credential)
+        } catch (e: TwitchHttp.AuthRejected) {
+            twitchAccount.reject(credential)
+        } catch (e: OfflineException) {
+            throw e
+        } catch (e: IOException) {
+            Log.w("TwitchPlayback", "$channel: authenticated playlist unavailable, using anonymous playback")
+        }
+        return TwitchResolver.resolveAudioUrl(channel)
     }
 
     private fun retryLater(entry: Entry, delayMs: Long) {
@@ -266,6 +308,13 @@ class PlaybackService : Service() {
     }
 
     private fun listenerFor(entry: Entry) = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateTwitchTracking()
+            if (isPlaying && entry.source is StreamSource.Twitch) {
+                Log.d("TwitchPlayback", "${entry.source.login}: audio playing")
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> setStatus(entry, Status.BUFFERING)
@@ -302,6 +351,12 @@ class PlaybackService : Service() {
             setStatus(entry, Status.ERROR, error.errorCodeName)
             retryLater(entry, nextBackoff(entry))
         }
+    }
+
+    private fun updateTwitchTracking() {
+        twitchWatchPoints.updatePlaying(entries.values.mapNotNull { entry ->
+            (entry.source as? StreamSource.Twitch)?.login?.takeIf { entry.player.isPlaying }
+        })
     }
 
     private fun setStatus(entry: Entry, status: Status, message: String? = null) {

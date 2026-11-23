@@ -1,13 +1,9 @@
 package dev.willy1236.hanglisten
 
 import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import kotlin.random.Random
 
 /**
@@ -20,14 +16,6 @@ import kotlin.random.Random
  * 注意：這是 Twitch 網頁播放器用的非官方介面，Twitch 改版就可能失效。
  */
 object TwitchResolver {
-
-    private const val GQL_URL = "https://gql.twitch.tv/gql"
-
-    // Twitch 網頁版公開使用的 Client-ID（streamlink 等工具也用這個）
-    private const val CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
-
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
 
     private const val QUERY =
         "query PlaybackAccessToken_Template(\$login: String!, \$isLive: Boolean!, \$vodID: ID!, " +
@@ -53,8 +41,11 @@ object TwitchResolver {
         return name.takeIf { LOGIN_RE.matches(it) }
     }
 
-    suspend fun resolveAudioUrl(channel: String): String = withContext(Dispatchers.IO) {
-        val (token, sig) = fetchAccessToken(channel)
+    internal suspend fun resolveAudioUrl(
+        channel: String,
+        credential: TwitchAccount.Credential? = null,
+    ): String {
+        val (token, sig) = fetchAccessToken(channel, credential)
 
         val usherUrl = Uri.parse("https://usher.ttvnw.net/api/channel/hls/$channel.m3u8")
             .buildUpon()
@@ -70,13 +61,16 @@ object TwitchResolver {
             .build()
             .toString()
 
-        val (code, body) = request(usherUrl)
+        val (code, body) = TwitchHttp.get(usherUrl)
         if (code == 404) throw OfflineException("$channel 目前沒有開台")
         if (code !in 200..299) throw IOException("usher HTTP $code")
-        pickAudioOnly(body, usherUrl)
+        return pickAudioOnly(body, usherUrl)
     }
 
-    private fun fetchAccessToken(channel: String): Pair<String, String> {
+    private suspend fun fetchAccessToken(
+        channel: String,
+        credential: TwitchAccount.Credential?,
+    ): Pair<String, String> {
         val payload = JSONObject()
             .put("operationName", "PlaybackAccessToken_Template")
             .put("query", QUERY)
@@ -90,16 +84,8 @@ object TwitchResolver {
                     .put("playerType", "site"),
             )
 
-        val (code, body) = request(GQL_URL, payload.toString())
-        if (code !in 200..299) throw IOException("GQL HTTP $code")
-
-        val json = JSONObject(body)
-        json.optJSONArray("errors")?.let { errors ->
-            if (errors.length() > 0) {
-                throw IOException("GQL：" + errors.getJSONObject(0).optString("message"))
-            }
-        }
-        val token = json.optJSONObject("data")?.optJSONObject("streamPlaybackAccessToken")
+        val data = TwitchHttp.graphql(payload, credential)
+        val token = data.optJSONObject("streamPlaybackAccessToken")
             ?: throw IOException("找不到頻道 $channel")
         return token.getString("value") to token.getString("signature")
     }
@@ -117,7 +103,9 @@ object TwitchResolver {
                 .firstOrNull { it.isNotBlank() && !it.startsWith("#") }
                 ?: continue
 
-            if (line.contains("audio_only")) return URI(baseUrl).resolve(uri.trim()).toString()
+            if (line.contains("audio_only") || line.contains("IVS-NAME=\"audio\"")) {
+                return URI(baseUrl).resolve(uri.trim()).toString()
+            }
 
             val bandwidth = BANDWIDTH_RE.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE
             if (fallback == null || bandwidth < fallback.first) fallback = bandwidth to uri.trim()
@@ -125,28 +113,5 @@ object TwitchResolver {
 
         val chosen = fallback?.second ?: throw IOException("播放清單裡沒有可用的串流")
         return URI(baseUrl).resolve(chosen).toString()
-    }
-
-    /** body 為 null 時發 GET，否則發 JSON POST。回傳 (狀態碼, 內容)。 */
-    private fun request(url: String, body: String? = null): Pair<Int, String> {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            if (body != null) {
-                conn.requestMethod = "POST"
-                conn.doOutput = true
-                conn.setRequestProperty("Client-ID", CLIENT_ID)
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val code = conn.responseCode
-            val stream = if (code >= 400) conn.errorStream else conn.inputStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            return code to text
-        } finally {
-            conn.disconnect()
-        }
     }
 }
