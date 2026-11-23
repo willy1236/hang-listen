@@ -1,7 +1,9 @@
 package dev.willy1236.hanglisten
 
 /** The last reported balance and the positive changes observed during this broadcast. */
-data class ChannelPoints(val balance: Long, val earned: Long)
+data class ChannelPoints(val balance: Long, val earned: Long, val name: String = DEFAULT_POINTS_NAME)
+
+internal const val DEFAULT_POINTS_NAME = "忠誠點數"
 
 internal class TwitchPointsLedger {
     enum class Reason { WATCH, BONUS }
@@ -11,6 +13,7 @@ internal class TwitchPointsLedger {
 
     private class Broadcast(val id: String) {
         var points: ChannelPoints? = null
+        var name = DEFAULT_POINTS_NAME
         var bonusPending = false
         val claimed = LinkedHashSet<String>()
     }
@@ -39,18 +42,28 @@ internal class TwitchPointsLedger {
         val broadcast = broadcasts[channel] ?: return null
         val previous = broadcast.points
         if (previous == null) {
-            broadcast.points = ChannelPoints(value, 0)
+            broadcast.points = ChannelPoints(value, 0, broadcast.name)
             broadcast.bonusPending = false
             return null
         }
         if (previous.balance == value) return null
 
         val increase = (value - previous.balance).coerceAtLeast(0)
-        broadcast.points = ChannelPoints(value, previous.earned + increase)
+        broadcast.points = ChannelPoints(value, previous.earned + increase, broadcast.name)
         val bonus = broadcast.bonusPending && increase > 0
         if (bonus) broadcast.bonusPending = false
         return Change(previous.balance, value, if (bonus) Reason.BONUS else Reason.WATCH)
     }
+
+    fun setName(channel: String, rawName: Any?) {
+        val broadcast = broadcasts[channel] ?: return
+        val name = (rawName as? String)?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_POINTS_NAME
+        if (broadcast.name == name) return
+        broadcast.name = name
+        broadcast.points = broadcast.points?.copy(name = name)
+    }
+
+    fun name(channel: String): String = broadcasts[channel]?.name ?: DEFAULT_POINTS_NAME
 
     fun recordClaim(channel: String, claimId: String) {
         val broadcast = broadcasts[channel] ?: return

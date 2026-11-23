@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 
@@ -33,6 +34,8 @@ internal class TwitchAccount private constructor(context: Context) {
 
     private val prefs = context.getSharedPreferences("twitch_account", Context.MODE_PRIVATE)
     private val vault = TwitchTokenVault(context)
+    private val pointHistory = TwitchPointsHistory(File(context.noBackupFilesDir, "twitch-points-history"))
+    val pointRecords = pointHistory.records
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val deviceId = prefs.getString("device_id", null)
         ?: UUID.randomUUID().toString().replace("-", "").also {
@@ -92,6 +95,23 @@ internal class TwitchAccount private constructor(context: Context) {
         clear(null)
     }
 
+    fun clearPointRecords(): Boolean = try {
+        pointHistory.clear()
+        true
+    } catch (e: IOException) {
+        Log.w(TAG, "Could not clear Twitch points records", e)
+        false
+    }
+
+    fun recordPointEvent(expected: Session, channel: String, name: String, event: TwitchPointEvent) {
+        if (active?.session !== expected) return
+        try {
+            pointHistory.record(channel, name, event)
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not save Twitch points record", e)
+        }
+    }
+
     private fun restore() {
         try {
             val saved = vault.restore(prefs)
@@ -105,6 +125,11 @@ internal class TwitchAccount private constructor(context: Context) {
 
     private fun install(stored: TwitchTokenVault.Stored, firstCheckInMs: Long) {
         val identity = Session(stored.login, stored.userId)
+        try {
+            pointHistory.open(identity.userId)
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not restore Twitch points records", e)
+        }
         val tokens = TwitchTokenSession(
             scope, stored.tokens,
             clock = System::currentTimeMillis,
@@ -141,6 +166,11 @@ internal class TwitchAccount private constructor(context: Context) {
         active?.tokens?.close()
         active = null
         vault.clear()
+        try {
+            pointHistory.signOut()
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not remove Twitch points records on sign-out", e)
+        }
         _state.value = State(message = message)
         _session.value = null
     }

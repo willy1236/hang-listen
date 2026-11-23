@@ -11,10 +11,12 @@ internal interface StreamPlayback {
     val inAd: Boolean get() = false
     val note: String? get() = null
     val pointsBalance: ChannelPoints? get() = null
+    val pointsEnabled: Boolean? get() = null
 
     suspend fun load()
     fun onTimeline(timeline: Timeline) = Unit
     fun update(activity: Activity) = Unit
+    fun setPointsEnabled(enabled: Boolean) = Unit
     fun close() = Unit
 
     companion object {

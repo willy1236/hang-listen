@@ -11,6 +11,19 @@ class TwitchPointsLedgerTest {
     private val channel = "summit1g"
 
     @Test
+    fun usesChannelNameAndFallsBackForNullOrBlankNames() {
+        ledger.startBroadcast(channel, "first")
+        ledger.setName(channel, " Kappa幣 ")
+        ledger.observe(channel, 120)
+        assertEquals("Kappa幣", balance()?.name)
+        for (missing in listOf(null, "", "   ")) {
+            ledger.setName(channel, "Kappa幣")
+            ledger.setName(channel, missing)
+            assertEquals("忠誠點數", balance()?.name)
+        }
+    }
+
+    @Test
     fun readsIntegralBalancesAndLeavesMissingOrInvalidBalancesAlone() {
         ledger.startBroadcast(channel, "first")
         for (value in listOf(null, "60", 12.5, true, -10, Long.MAX_VALUE)) {

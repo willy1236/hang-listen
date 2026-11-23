@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
@@ -147,6 +151,7 @@ private fun AppTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun MainScreen(
     service: PlaybackService?,
     history: ChannelHistory,
@@ -159,9 +164,19 @@ private fun MainScreen(
     val streams by (service?.streams ?: emptyStreams).collectAsState()
     val paused by (service?.pausedByUser ?: notPaused).collectAsState()
     val recent by history.channels.collectAsState()
+    val account by twitchAccount.state.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var showPointHistory by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(account.login) {
+        if (account.login == null) showPointHistory = false
+    }
+    if (showPointHistory && account.login != null) {
+        PointHistoryScreen(twitchAccount.pointRecords, { showPointHistory = false }, twitchAccount::clearPointRecords)
+        return
+    }
 
     Scaffold { padding ->
         Column(
@@ -252,7 +267,7 @@ private fun MainScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { if (paused) service?.resumeAll() else service?.pauseAll() },
                     enabled = streams.isNotEmpty(),
@@ -261,6 +276,9 @@ private fun MainScreen(
                     onClick = { service?.stopAll() },
                     enabled = streams.isNotEmpty(),
                 ) { Text("全部停止") }
+                if (account.login != null) {
+                    OutlinedButton(onClick = { showPointHistory = true }) { Text("忠誠點數紀錄") }
+                }
             }
 
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,6 +287,7 @@ private fun MainScreen(
                         stream = stream,
                         onVolumeChange = { service?.setVolume(stream.id, it) },
                         onRemove = { service?.remove(stream.id) },
+                        onPointsEnabledChange = { service?.setPointsEnabled(stream.id, it) },
                     )
                 }
             }
@@ -369,6 +388,7 @@ private fun StreamCard(
     stream: PlaybackService.StreamState,
     onVolumeChange: (Float) -> Unit,
     onRemove: () -> Unit,
+    onPointsEnabledChange: (Boolean) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -383,13 +403,26 @@ private fun StreamCard(
                     )
                     stream.pointsBalance?.let { points ->
                         Text(
-                            String.format(Locale.TAIWAN, "台點 %,d（+%,d）", points.balance, points.earned),
+                            String.format(Locale.TAIWAN, "%s %,d（+%,d）", points.name, points.balance, points.earned),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 TextButton(onClick = onRemove) { Text("移除") }
+            }
+            stream.pointsEnabled?.let { enabled ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("領取忠誠點數", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onPointsEnabledChange,
+                        modifier = Modifier.semantics { contentDescription = "領取忠誠點數" },
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("音量", style = MaterialTheme.typography.bodySmall)

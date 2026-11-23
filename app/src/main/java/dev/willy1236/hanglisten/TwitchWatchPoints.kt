@@ -101,6 +101,9 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
                 cachedSpade = null
                 Log.w(TAG, "$channel: watch event HTTP ${response.code}")
             }
+            if (!response.success && permit.active()) {
+                account.recordPointEvent(session, channel, ledger.name(channel), TwitchPointEvent.WatchFailed(response.code))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -120,13 +123,15 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
             "7fe050e3761eb2cf258d70ee1a21cbd76fa8cf3d7e7b12fc437e7029d446b5e3",
             JSONObject().put("channelLogin", channel),
         )
-        val points = data?.optJSONObject("community")?.optJSONObject("channel")?.optJSONObject("self")
-            ?.optJSONObject("communityPoints") ?: return
+        val pointsChannel = data?.optJSONObject("community")?.optJSONObject("channel") ?: return
         if (!permit.active()) return
+        ledger.setName(channel, pointsChannel.optJSONObject("communityPointsSettings")?.opt("name"))
+        val points = pointsChannel.optJSONObject("self")?.optJSONObject("communityPoints") ?: return
         ledger.observe(channel, points.opt("balance"))?.let { change ->
             val sign = if (change.delta > 0) "+" else ""
             Log.i(TAG, "$channel: points ${change.old} -> ${change.new} " +
                 "($sign${change.delta}, ${change.reason.name.lowercase()})")
+            account.recordPointEvent(session, channel, ledger.name(channel), TwitchPointEvent.BalanceChanged(change))
         }
         publishBalances()
 
@@ -144,6 +149,9 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         // re-query availability first and only retry that same server-issued claim ID.
         ledger.recordClaim(channel, claim)
         Log.i(TAG, "$channel: bonus claimed")
+        if (permit.active()) {
+            account.recordPointEvent(session, channel, ledger.name(channel), TwitchPointEvent.BonusClaimed)
+        }
     }
 
     private fun publishBalances() {

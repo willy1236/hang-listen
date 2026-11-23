@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.io.File
 import java.io.IOException
 
 /** Binds Twitch sources to players and owns switching between authenticated and guest HLS. */
@@ -25,6 +26,7 @@ internal class TwitchPlayback(
     private val account = TwitchAccount.get(context)
     private val dataSource = DefaultDataSource.Factory(context)
     private val points = TwitchWatchPoints(scope, account)
+    private val pointSettings = TwitchPointsSettings(File(context.noBackupFilesDir, "twitch-points-disabled"))
     private val bindings = LinkedHashMap<String, Channel>()
 
     init {
@@ -39,6 +41,7 @@ internal class TwitchPlayback(
             account.session.drop(1).collect { session ->
                 bindings.values.toList().forEach { it.accountChanged(session) }
                 updatePoints()
+                balancesChanged()
             }
         }
     }
@@ -57,7 +60,7 @@ internal class TwitchPlayback(
                 channel.activity == StreamPlayback.Activity.AD_BREAK -> TwitchWatchScheduler.Phase.AD
                 else -> TwitchWatchScheduler.Phase.HELD
             }
-            TwitchWatchScheduler.Channel(channel.login, phase)
+            TwitchWatchScheduler.Channel(channel.login, pointSettings.trackingPhase(channel.login, phase))
         }
         points.update(identity, channels)
     }
@@ -77,11 +80,26 @@ internal class TwitchPlayback(
         override var inAd = false
             private set
         override val pointsBalance get() = points.balances.value[login]
-            ?.takeIf { authenticated != null && authenticated === account.session.value }
+            ?.takeIf { pointsEnabled == true && authenticated === account.session.value }
+        override val pointsEnabled get() = account.session.value?.let { pointSettings.isEnabled(login) }
         override val note: String?
-            get() = if (hasSource && authenticated == null && account.session.value != null) {
-                "目前匿名播放，台點暫停"
-            } else null
+            get() = when {
+                pointsEnabled == false -> "忠誠點數已關閉"
+                hasSource && authenticated == null && account.session.value != null -> "目前匿名播放，忠誠點數暫停"
+                else -> null
+            }
+
+        override fun setPointsEnabled(enabled: Boolean) {
+            if (account.session.value == null) return
+            try {
+                if (pointSettings.setEnabled(login, enabled)) {
+                    updatePoints()
+                    changed()
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "$login: could not save points setting", e)
+            }
+        }
         private val recovery = TwitchHls.Recovery(login) { ad ->
             if (inAd != ad) {
                 inAd = ad

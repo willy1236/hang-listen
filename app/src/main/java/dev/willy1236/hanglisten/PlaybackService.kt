@@ -62,6 +62,7 @@ class PlaybackService : Service() {
         val volume: Float,
         val message: String?,
         val pointsBalance: ChannelPoints?,
+        val pointsEnabled: Boolean?,
     )
 
     private class Entry(val id: Long, val source: StreamSource, val player: ExoPlayer) {
@@ -334,6 +335,10 @@ class PlaybackService : Service() {
         publish()
     }
 
+    fun setPointsEnabled(id: Long, enabled: Boolean) {
+        entries[id]?.playback?.setPointsEnabled(enabled)
+    }
+
     private fun publish(updateNotification: Boolean = true) {
         entries.values.forEach(::updatePlaybackActivity)
         _streams.value = entries.values.map {
@@ -348,6 +353,7 @@ class PlaybackService : Service() {
                 volume = it.volume,
                 message = it.message ?: it.playback.note,
                 pointsBalance = it.playback.pointsBalance,
+                pointsEnabled = it.playback.pointsEnabled,
             )
         }
         if (updateNotification) updateNotification()
