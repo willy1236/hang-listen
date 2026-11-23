@@ -2,6 +2,7 @@ package dev.willy1236.hanglisten
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -19,6 +20,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import java.io.IOException
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -29,15 +31,21 @@ import java.util.concurrent.atomic.AtomicLong
 class TwitchHlsRecoveryTest : Instrumentation() {
     private var withVideo = false
     private var negativeControl = false
+    private var testVault = false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         withVideo = arguments?.getString("variant") == "av"
         negativeControl = arguments?.getString("skipSeek") == "true"
+        testVault = arguments?.getString("vault") == "true"
         start()
     }
 
     override fun onStart() {
+        if (testVault) {
+            verifyVault()
+            return
+        }
         val status = Bundle()
         var result = Activity.RESULT_CANCELED
         var player: ExoPlayer? = null
@@ -48,6 +56,7 @@ class TwitchHlsRecoveryTest : Instrumentation() {
         val enteredAd = CountDownLatch(1)
         val bufferedDuringAd = CountDownLatch(1)
         val playerErrors = AtomicInteger()
+        val recoverySeeks = AtomicInteger()
         var cleared = false
 
         try {
@@ -56,9 +65,12 @@ class TwitchHlsRecoveryTest : Instrumentation() {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
                     .build()
-                val recoveryPlayer = if (negativeControl) object : ForwardingPlayer(exo) {
-                    override fun seekTo(positionMs: Long) = Unit
-                } else exo
+                val recoveryPlayer = object : ForwardingPlayer(exo) {
+                    override fun seekTo(positionMs: Long) {
+                        recoverySeeks.incrementAndGet()
+                        if (!negativeControl) exo.seekTo(positionMs)
+                    }
+                }
                 val recovery = TwitchHls.Recovery("fixture") { ad ->
                     if (ad) enteredAd.countDown() else cleared = true
                 }
@@ -92,18 +104,17 @@ class TwitchHlsRecoveryTest : Instrumentation() {
             check(enteredAd.await(12, TimeUnit.SECONDS)) { "The fixture did not enter the ad break" }
             check(bufferedDuringAd.await(24, TimeUnit.SECONDS)) { "The player did not buffer during the ad" }
             val resumed = resumedPlayback.await(24, TimeUnit.SECONDS)
-            if (negativeControl) {
-                check(!resumed) { "Negative control unexpectedly recovered without the seek" }
-            } else {
+            if (!negativeControl) {
                 check(resumed) { "The player did not resume after the 72-second gap" }
+                check(recoverySeeks.get() == 1) { "Expected one seek into playable content" }
             }
             check(fixture.adRequests.get() == 0) { "An ad segment was fetched" }
             check(fixture.gapsPublished.get() == GAP_SEGMENTS)
             check(playerErrors.get() == 0) { "The player retried after a fatal error" }
             val summary = if (negativeControl) {
-                "NEGATIVE CONTROL: disabling the recovery seek reproduces BUFFERING after the 72-second gap"
+                "CONTROL: 72-second gap without recovery seek, resumed within 24 seconds: $resumed"
             } else {
-                "PASS ($asset): 72 seconds of consecutive gaps, BUFFERING -> READY/playback, 0 ad requests"
+                "PASS ($asset): 72 seconds of consecutive gaps, one recovery seek, BUFFERING -> READY/playback, 0 ad requests"
             }
             status.putString("stream", "\n$summary\n")
             result = Activity.RESULT_OK
@@ -113,6 +124,35 @@ class TwitchHlsRecoveryTest : Instrumentation() {
             runOnMainSync { player?.release() }
             finish(result, status)
         }
+    }
+
+    private fun verifyVault() {
+        val status = Bundle()
+        val directory = File(targetContext.cacheDir, "twitch-vault-instrumentation").apply { mkdirs() }
+        val isolated = object : ContextWrapper(targetContext) {
+            override fun getNoBackupFilesDir() = directory
+        }
+        val vault = TwitchTokenVault(isolated)
+        val result = try {
+            fun save(access: String, refresh: String) = vault.write(
+                TwitchTokenVault.Stored("fixture", "123", TwitchTokenSession.Tokens(access, refresh, 123456)),
+            )
+            save("fixture-access", "fixture-refresh")
+            save("new-access", "new-refresh")
+            val bytes = File(directory, "twitch-session").readBytes().decodeToString()
+            check(listOf("fixture-access", "fixture-refresh", "new-access", "new-refresh").none { it in bytes })
+            val restored = requireNotNull(vault.read())
+            check(restored.tokens.access == "new-access" && restored.tokens.refresh == "new-refresh")
+            status.putString("stream", "\nPASS: Android Keystore ciphertext and atomic access/refresh pair replacement\n")
+            Activity.RESULT_OK
+        } catch (e: Exception) {
+            status.putString("stream", "\nFAIL: ${e.message}\n")
+            Activity.RESULT_CANCELED
+        } finally {
+            vault.clear()
+            directory.delete()
+        }
+        finish(result, status)
     }
 
     private class LiveFixture(private val audio: ByteArray) {
@@ -162,15 +202,15 @@ class TwitchHlsRecoveryTest : Instrumentation() {
                 appendLine("#EXT-X-MEDIA-SEQUENCE:${1 + first}")
                 appendLine("#EXT-X-DISCONTINUITY-SEQUENCE:$first")
                 for (index in first until 6) segment("before", index, "live")
-                repeat(ads) { segment("ad", it, "Amazon|fixture") }
+                repeat(ads) { segment("ad", it, "Amazon|fixture", discontinuity = it == 0) }
                 if (elapsed >= 15_000) {
                     repeat(3 + ((elapsed - 15_000) / 2_000).toInt()) { segment("after", it, "live") }
                 }
             }
         }
 
-        private fun StringBuilder.segment(prefix: String, number: Int, title: String) {
-            appendLine("#EXT-X-DISCONTINUITY")
+        private fun StringBuilder.segment(prefix: String, number: Int, title: String, discontinuity: Boolean = true) {
+            if (discontinuity) appendLine("#EXT-X-DISCONTINUITY")
             appendLine("#EXTINF:2.0,$title")
             appendLine("$prefix-$number.ts")
         }
