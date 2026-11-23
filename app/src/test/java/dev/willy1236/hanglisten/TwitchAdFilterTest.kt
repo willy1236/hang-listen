@@ -147,6 +147,26 @@ class TwitchAdFilterTest {
         assertTrue(false to true in shapes)
     }
 
+    @Test
+    fun staleOpenMarkerDoesNotReopenAfterTheObservedLiveBoundaryRollsOff() {
+        val marker = "#EXT-X-DATERANGE:ID=\"stitched-ad-stale\",START-DATE=\"2026-06-27T13:10:20Z\",PLANNED-DURATION=30"
+        val first = playlist(10, """
+            $marker
+            #EXTINF:2.0,Amazon|1
+            ad.ts
+            #EXTINF:2.0,live
+            live.ts
+        """)
+        val later = playlist(12, """
+            $marker
+            #EXTINF:2.0,
+            next-live.ts
+        """)
+        assertEquals(listOf("ad.ts"), gapUris(filter.filter(first)))
+        assertEquals(emptyList<String>(), gapUris(filter.filter(later)))
+        assertEquals(emptyList<String>(), gapUris(filter.filter(later)))
+    }
+
     private fun playlist(sequence: Long, media: String) =
         "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:$sequence\n" + media.trimIndent()
 

@@ -79,12 +79,6 @@ internal class TwitchAdFilter {
             }
             if (ad && !segment.gap) gaps += segment.index
         }
-        val first = segments.firstOrNull()
-        if (first != null) ranges.values.removeAll { range ->
-            range.observedEnd?.let { it < first.sequence } == true ||
-                first.date?.let { firstDate -> range.end?.let { it < firstDate } } == true
-        }
-
         val hasLowLatency = lines.any { it.substringBefore(':') in lowLatencyTags }
         if (gaps.isEmpty() && !hasLowLatency) return playlist
         return buildList {
@@ -104,7 +98,12 @@ internal class TwitchAdFilter {
         val range = ranges[id] ?: run {
             if (!id.startsWith("stitched-ad-") && values["CLASS"] !in adClasses) return
             val start = values["START-DATE"]?.let(::parseDate) ?: return
-            Range(start, sequence).also { ranges[id] = it }
+            Range(start, sequence).also {
+                // A rolling window can keep an old open-range marker after the live
+                // boundary fell out. Retain recent observed endings across those reloads.
+                if (ranges.size == MAX_RANGES) ranges.remove(ranges.keys.first())
+                ranges[id] = it
+            }
         }
         // A planned duration is only an estimate. A later reload may provide the actual end.
         val end = values["END-DATE"]?.let(::parseDate)
@@ -114,6 +113,7 @@ internal class TwitchAdFilter {
 
     private companion object {
         const val GAP = "#EXT-X-GAP"
+        const val MAX_RANGES = 64
         val attribute = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
         val adClasses = setOf("twitch-stitched-ad", "stitched-ad")
         val lowLatencyTags = setOf(

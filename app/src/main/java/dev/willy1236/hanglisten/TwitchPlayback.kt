@@ -68,7 +68,7 @@ internal class TwitchPlayback(context: Context, private val scope: CoroutineScop
             get() = if (hasSource && authenticated == null && account.session.value != null) {
                 "目前匿名播放，台點暫停"
             } else null
-        private val recovery = TwitchHls.Recovery { ad ->
+        private val recovery = TwitchHls.Recovery(login) { ad ->
             if (inAd != ad) {
                 inAd = ad
                 changed()

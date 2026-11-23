@@ -6,7 +6,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -24,31 +27,48 @@ import java.util.concurrent.atomic.AtomicLong
 /** Real Media3 player against an in-memory rolling live HLS source. */
 @OptIn(UnstableApi::class)
 class TwitchHlsRecoveryTest : Instrumentation() {
+    private var withVideo = false
+    private var negativeControl = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        withVideo = arguments?.getString("variant") == "av"
+        negativeControl = arguments?.getString("skipSeek") == "true"
         start()
     }
 
     override fun onStart() {
         val status = Bundle()
+        var result = Activity.RESULT_CANCELED
         var player: ExoPlayer? = null
-        val audio = context.assets.open("hls-tone.ts").use { it.readBytes() }
-        val fixture = LiveFixture(audio)
+        val asset = if (withVideo) "hls-av.ts" else "hls-tone.ts"
+        val fixture = LiveFixture(context.assets.open(asset).use { it.readBytes() })
         val initialPlayback = CountDownLatch(1)
         val resumedPlayback = CountDownLatch(1)
         val enteredAd = CountDownLatch(1)
         val bufferedDuringAd = CountDownLatch(1)
+        val playerErrors = AtomicInteger()
         var cleared = false
 
         try {
             runOnMainSync {
                 val exo = ExoPlayer.Builder(targetContext).build().also { player = it }
-                val recovery = TwitchHls.Recovery { ad ->
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                    .build()
+                val recoveryPlayer = if (negativeControl) object : ForwardingPlayer(exo) {
+                    override fun seekTo(positionMs: Long) = Unit
+                } else exo
+                val recovery = TwitchHls.Recovery("fixture") { ad ->
                     if (ad) enteredAd.countDown() else cleared = true
                 }
                 exo.addListener(object : Player.Listener {
                     override fun onTimelineChanged(timeline: Timeline, reason: Int) =
-                        recovery.update(exo, timeline)
+                        recovery.update(recoveryPlayer, timeline)
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        playerErrors.incrementAndGet()
+                    }
 
                     override fun onPlaybackStateChanged(state: Int) {
                         if (state == Player.STATE_BUFFERING && enteredAd.count == 0L && !cleared) {
@@ -71,16 +91,27 @@ class TwitchHlsRecoveryTest : Instrumentation() {
             fixture.adStarted.set(SystemClock.elapsedRealtime())
             check(enteredAd.await(12, TimeUnit.SECONDS)) { "The fixture did not enter the ad break" }
             check(bufferedDuringAd.await(24, TimeUnit.SECONDS)) { "The player did not buffer during the ad" }
-            check(resumedPlayback.await(24, TimeUnit.SECONDS)) { "The player did not resume after the 72-second gap" }
+            val resumed = resumedPlayback.await(24, TimeUnit.SECONDS)
+            if (negativeControl) {
+                check(!resumed) { "Negative control unexpectedly recovered without the seek" }
+            } else {
+                check(resumed) { "The player did not resume after the 72-second gap" }
+            }
             check(fixture.adRequests.get() == 0) { "An ad segment was fetched" }
             check(fixture.gapsPublished.get() == GAP_SEGMENTS)
-            status.putString("stream", "\nPASS: 72 seconds of consecutive gaps, BUFFERING -> READY/playback, 0 ad requests\n")
-            finish(Activity.RESULT_OK, status)
+            check(playerErrors.get() == 0) { "The player retried after a fatal error" }
+            val summary = if (negativeControl) {
+                "NEGATIVE CONTROL: disabling the recovery seek reproduces BUFFERING after the 72-second gap"
+            } else {
+                "PASS ($asset): 72 seconds of consecutive gaps, BUFFERING -> READY/playback, 0 ad requests"
+            }
+            status.putString("stream", "\n$summary\n")
+            result = Activity.RESULT_OK
         } catch (e: Exception) {
             status.putString("stream", "\nFAIL: ${e.message}\n")
-            finish(Activity.RESULT_CANCELED, status)
         } finally {
             runOnMainSync { player?.release() }
+            finish(result, status)
         }
     }
 
@@ -121,12 +152,16 @@ class TwitchHlsRecoveryTest : Instrumentation() {
             // default 50-second buffer with gaps before publishing the first usable chunk.
             val ads = (elapsed / 280).toInt().coerceIn(0, GAP_SEGMENTS)
             gapsPublished.set(ads)
+            val first = if (elapsed >= 17_000) {
+                (1 + (elapsed - 17_000) / 2_000).toInt().coerceAtMost(6)
+            } else 0
             return buildString {
                 appendLine("#EXTM3U")
                 appendLine("#EXT-X-VERSION:6")
                 appendLine("#EXT-X-TARGETDURATION:2")
-                appendLine("#EXT-X-MEDIA-SEQUENCE:1")
-                repeat(6) { segment("before", it, "live") }
+                appendLine("#EXT-X-MEDIA-SEQUENCE:${1 + first}")
+                appendLine("#EXT-X-DISCONTINUITY-SEQUENCE:$first")
+                for (index in first until 6) segment("before", index, "live")
                 repeat(ads) { segment("ad", it, "Amazon|fixture") }
                 if (elapsed >= 15_000) {
                     repeat(3 + ((elapsed - 15_000) / 2_000).toInt()) { segment("after", it, "live") }

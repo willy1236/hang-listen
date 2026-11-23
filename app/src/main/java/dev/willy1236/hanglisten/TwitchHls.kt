@@ -23,7 +23,7 @@ internal object TwitchHls {
             .setPlaylistParserFactory(AdSkippingParserFactory(channel))
             .createMediaSource(item.buildUpon().setTag(marker).build())
 
-    class Recovery(private val changed: (Boolean) -> Unit) {
+    class Recovery(private val channel: String, private val changed: (Boolean) -> Unit) {
         private var inAd = false
 
         fun reset() {
@@ -48,7 +48,7 @@ internal object TwitchHls {
                 // playable tail when it appears, even if LoadControl stopped loading chunks.
                 val playablePositionMs = firstLive.relativeStartTimeUs / 1_000
                 player.seekTo(maxOf(playablePositionMs, window.defaultPositionMs))
-                Log.i(TAG, "ad break cleared; seeking to playable live edge")
+                Log.i(TAG, "$channel: ad break cleared; seeking to playable live edge")
             }
         }
     }
