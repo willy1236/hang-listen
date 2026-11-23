@@ -1,126 +1,129 @@
 package dev.willy1236.hanglisten
 
-import java.time.Duration
 import java.time.Instant
 
-internal object TwitchAdFilter {
-    private const val GAP = "#EXT-X-GAP"
-    private const val DATE_RANGE = "#EXT-X-DATERANGE:"
-    private const val PROGRAM_DATE = "#EXT-X-PROGRAM-DATE-TIME:"
-    private const val SEGMENT = "#EXTINF:"
-    private val attribute = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
-    private val adClasses = setOf("twitch-stitched-ad", "stitched-ad")
-    private val lowLatencyTags = setOf(
-        "#EXT-X-PART", "#EXT-X-PART-INF", "#EXT-X-PRELOAD-HINT",
-        "#EXT-X-RENDITION-REPORT", "#EXT-X-SERVER-CONTROL",
+/** One instance per media source. HLS reloads for the selected media playlist are serialized. */
+internal class TwitchAdFilter {
+    private class Range(val start: Instant, val firstSequence: Long) {
+        var end: Instant? = null
+        var observedEnd: Long? = null
+    }
+
+    private data class Segment(
+        val index: Int,
+        val sequence: Long,
+        val offsetNanos: Long,
+        val date: Instant?,
+        val title: String,
+        val gap: Boolean,
     )
 
-    private data class AdRange(val start: Instant, val end: Instant?, val tagIndex: Int)
+    private val ranges = LinkedHashMap<String, Range>()
 
-    /**
-     * Media3 skips downloading HLS gaps and still refreshes the playlist. Keep sequence
-     * numbers, duration and discontinuities intact even if the entire window is an ad.
-     */
-    fun filter(playlist: String, onAdSegments: (Int) -> Unit = {}): String {
+    fun filter(playlist: String): String {
         val lines = playlist.lines()
-        if (lines.none { it.startsWith(SEGMENT) || it.startsWith("#EXT-X-PART:") }) return playlist
+        if (lines.none { it.startsWith("#EXTINF:") || it.startsWith("#EXT-X-PART:") }) return playlist
 
-        val ranges = adRanges(lines)
-        val rangesByLine = ranges.associateBy(AdRange::tagIndex)
-        val hasLiveTitle = lines.any {
-            it.startsWith(SEGMENT) && it.substringAfter(',').trim().equals("live", ignoreCase = true)
-        }
+        var sequence = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }
+            ?.substringAfter(':')?.toLongOrNull() ?: 0L
         var date: Instant? = null
-        var duration = 0L
-        var untimedAdRemaining = 0L
+        var anchor: Pair<Instant, Long>? = null
         var title: String? = null
-        var hasGap = false
-        var adSegments = 0
-        var changed = false
-        val filtered = buildList {
+        var duration = 0L
+        var offset = 0L
+        var gap = false
+        val segments = mutableListOf<Segment>()
+        lines.forEachIndexed { index, line ->
+            when {
+                line.startsWith("#EXT-X-DATERANGE:") -> updateRange(line, sequence)
+                line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> {
+                    date = parseDate(line.substringAfter(':'))
+                    if (anchor == null) date?.let { anchor = it to offset }
+                }
+                line.startsWith("#EXTINF:") -> {
+                    duration = durationNanos(line.substringAfter(':').substringBefore(',')) ?: 0L
+                    title = line.substringAfter(',', "").trim()
+                }
+                line == GAP -> gap = true
+                !line.startsWith('#') && line.isNotBlank() -> title?.let { value ->
+                    segments += Segment(index, sequence++, offset, date, value, gap)
+                    date = date?.plusNanos(duration)
+                    offset += duration
+                    title = null
+                    gap = false
+                }
+            }
+        }
+
+        val hasLiveTitle = segments.any { it.title.equals("live", ignoreCase = true) }
+        val gaps = mutableSetOf<Int>()
+        segments.forEach { segment ->
+            val segmentDate = segment.date ?: anchor?.let { (time, start) ->
+                time.plusNanos(segment.offsetNanos - start)
+            }
+            val live = segment.title.equals("live", ignoreCase = true)
+            val adTitle = segment.title.startsWith("Amazon", ignoreCase = true) ||
+                (hasLiveTitle && segment.title.isNotEmpty() && !live)
+            var ad = adTitle
+            for (range in ranges.values) {
+                if (segmentDate != null && segmentDate < range.start ||
+                    segmentDate == null && segment.sequence < range.firstSequence
+                ) continue
+                val end = range.end
+                if (end != null && segmentDate != null) {
+                    ad = ad || segmentDate < end
+                } else if (range.observedEnd?.let { segment.sequence >= it } != true) {
+                    if (live) range.observedEnd = segment.sequence
+                    else ad = true
+                }
+            }
+            if (ad && !segment.gap) gaps += segment.index
+        }
+        val first = segments.firstOrNull()
+        if (first != null) ranges.values.removeAll { range ->
+            range.observedEnd?.let { it < first.sequence } == true ||
+                first.date?.let { firstDate -> range.end?.let { it < firstDate } } == true
+        }
+
+        val hasLowLatency = lines.any { it.substringBefore(':') in lowLatencyTags }
+        if (gaps.isEmpty() && !hasLowLatency) return playlist
+        return buildList {
             lines.forEachIndexed { index, line ->
-                rangesByLine[index]?.let {
-                    untimedAdRemaining = it.end?.let { end ->
-                        Duration.between(it.start, end).coerceIn(Duration.ZERO, Duration.ofDays(1)).toNanos()
-                    }
-                        ?: Long.MAX_VALUE
-                }
-                when {
-                    line.substringBefore(':') in lowLatencyTags -> {
-                        // Use complete segments so unidentified partials or preload hints cannot play.
-                        changed = true
-                        return@forEachIndexed
-                    }
-                    line.startsWith(PROGRAM_DATE) ->
-                        date = parseDate(line.removePrefix(PROGRAM_DATE))
-                    line.startsWith(SEGMENT) -> {
-                        val entry = line.removePrefix(SEGMENT)
-                        duration = durationNanos(entry.substringBefore(',')) ?: 0
-                        title = entry.substringAfter(',', "").trim()
-                    }
-                    line == GAP -> hasGap = true
-                    line.isNotBlank() && !line.startsWith('#') && title != null -> {
-                        val segmentDate = date
-                        val liveTitle = title.equals("live", ignoreCase = true)
-                        val knownAdTitle = title.orEmpty().contains("Amazon", ignoreCase = true) ||
-                            (hasLiveTitle && !title.isNullOrBlank() && !liveTitle)
-                        val insideAdRange = if (segmentDate == null) {
-                            untimedAdRemaining > 0 && !liveTitle
-                        } else {
-                            ranges.any { range ->
-                                segmentDate >= range.start && when (val end = range.end) {
-                                    null -> index > range.tagIndex && untimedAdRemaining > 0 && !liveTitle
-                                    else -> segmentDate < end
-                                }
-                            }
-                        }
-                        val ad = knownAdTitle || insideAdRange
-                        if (ad) {
-                            adSegments++
-                            if (!hasGap) {
-                                add(GAP)
-                                changed = true
-                            }
-                        }
-                        untimedAdRemaining = if (liveTitle && segmentDate == null) 0 else
-                            (untimedAdRemaining - duration).coerceAtLeast(0)
-                        date = segmentDate?.plusNanos(duration)
-                        title = null
-                        hasGap = false
-                    }
-                }
+                if (line.substringBefore(':') in lowLatencyTags) return@forEachIndexed
+                if (index in gaps) add(GAP)
                 add(line)
             }
-        }
-        onAdSegments(adSegments)
-        if (!changed) return playlist
-        return filtered.joinToString(if ("\r\n" in playlist) "\r\n" else "\n")
+        }.joinToString(if ("\r\n" in playlist) "\r\n" else "\n")
     }
 
-    private fun adRanges(lines: List<String>): List<AdRange> {
-        val byId = linkedMapOf<String, Pair<Int, Map<String, String>>>()
-        lines.forEachIndexed { index, line ->
-            if (!line.startsWith(DATE_RANGE)) return@forEachIndexed
-            val attributes = attribute.findAll(line.substringAfter(':')).associate {
-                it.groupValues[1] to it.groupValues[2].removeSurrounding("\"")
-            }
-            val id = attributes["ID"] ?: return@forEachIndexed
-            val old = byId[id]
-            byId[id] = (old?.first ?: index) to (old?.second.orEmpty() + attributes)
+    private fun updateRange(line: String, sequence: Long) {
+        val values = attribute.findAll(line.substringAfter(':')).associate {
+            it.groupValues[1] to it.groupValues[2].removeSurrounding("\"")
         }
-        return byId.mapNotNull { (id, entry) ->
-            val (index, values) = entry
-            if (!id.startsWith("stitched-ad-") && values["CLASS"] !in adClasses) return@mapNotNull null
-            val start = values["START-DATE"]?.let(::parseDate) ?: return@mapNotNull null
-            val length = durationNanos(values["DURATION"] ?: values["PLANNED-DURATION"])
-            val end = values["END-DATE"]?.let(::parseDate) ?: length?.let(start::plusNanos)
-            AdRange(start, end, index)
+        val id = values["ID"] ?: return
+        val range = ranges[id] ?: run {
+            if (!id.startsWith("stitched-ad-") && values["CLASS"] !in adClasses) return
+            val start = values["START-DATE"]?.let(::parseDate) ?: return
+            Range(start, sequence).also { ranges[id] = it }
         }
+        // A planned duration is only an estimate. A later reload may provide the actual end.
+        val end = values["END-DATE"]?.let(::parseDate)
+            ?: durationNanos(values["DURATION"])?.let(range.start::plusNanos)
+        if (end != null) range.end = end
     }
 
-    private fun durationNanos(seconds: String?): Long? = seconds?.toDoubleOrNull()
-        ?.takeIf { it.isFinite() && it >= 0 }
-        ?.let { (it * 1_000_000_000).toLong() }
+    private companion object {
+        const val GAP = "#EXT-X-GAP"
+        val attribute = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
+        val adClasses = setOf("twitch-stitched-ad", "stitched-ad")
+        val lowLatencyTags = setOf(
+            "#EXT-X-PART", "#EXT-X-PART-INF", "#EXT-X-PRELOAD-HINT",
+            "#EXT-X-RENDITION-REPORT", "#EXT-X-SERVER-CONTROL",
+        )
+        fun durationNanos(seconds: String?): Long? = seconds?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it in 0.0..86_400.0 }
+            ?.let { (it * 1_000_000_000).toLong() }
 
-    private fun parseDate(value: String): Instant? = runCatching { Instant.parse(value) }.getOrNull()
+        fun parseDate(value: String): Instant? = runCatching { Instant.parse(value) }.getOrNull()
+    }
 }

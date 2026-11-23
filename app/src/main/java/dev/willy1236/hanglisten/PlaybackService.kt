@@ -23,7 +23,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,7 @@ class PlaybackService : Service() {
         RESOLVING("解析中"),
         BUFFERING("緩衝中"),
         PLAYING("播放中"),
+        AD_BREAK("插播中"),
         PAUSED("已暫停"),
         OFFLINE("未開台，每分鐘檢查一次"),
         ERROR("發生錯誤，稍後重試"),
@@ -74,6 +77,8 @@ class PlaybackService : Service() {
         var volume = 1f
         var job: Job? = null
         var retryCount = 0
+        var inAd = false
+        var adRecovery: TwitchHls.Recovery? = null
     }
 
     inner class LocalBinder : Binder() {
@@ -151,6 +156,10 @@ class PlaybackService : Service() {
         if (!_pausedByUser.value) requestFocus()
 
         val entry = Entry(nextId++, source, buildPlayer())
+        entry.adRecovery = TwitchHls.Recovery { inAd ->
+            entry.inAd = inAd
+            publish()
+        }
         entry.volume = volume
         entry.player.addListener(listenerFor(entry))
         entries[entry.id] = entry
@@ -244,6 +253,7 @@ class PlaybackService : Service() {
     private fun load(entry: Entry) {
         entry.job?.cancel()
         entry.player.stop()
+        entry.adRecovery?.reset()
         setStatus(entry, Status.RESOLVING)
         entry.job = scope.launch {
             try {
@@ -259,7 +269,9 @@ class PlaybackService : Service() {
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .build()
                 if (source is StreamSource.Twitch) {
-                    entry.player.setMediaSource(TwitchHls.mediaSource(this@PlaybackService, item, source.login))
+                    entry.player.setMediaSource(
+                        TwitchHls.mediaSource(DefaultDataSource.Factory(this@PlaybackService), item, source.login),
+                    )
                 } else {
                     entry.player.setMediaItem(item)
                 }
@@ -308,6 +320,10 @@ class PlaybackService : Service() {
     }
 
     private fun listenerFor(entry: Entry) = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            entry.adRecovery?.update(entry.player, timeline)
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updateTwitchTracking()
             if (isPlaying && entry.source is StreamSource.Twitch) {
@@ -367,7 +383,8 @@ class PlaybackService : Service() {
 
     private fun publish(updateNotification: Boolean = true) {
         _streams.value = entries.values.map {
-            StreamState(it.id, it.source.key, it.source.label, it.status, it.volume, it.message)
+            val status = if (it.inAd && it.player.playWhenReady) Status.AD_BREAK else it.status
+            StreamState(it.id, it.source.key, it.source.label, status, it.volume, it.message)
         }
         if (updateNotification) updateNotification()
         saveSession()

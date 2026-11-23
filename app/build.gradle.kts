@@ -14,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+        testInstrumentationRunner = "dev.willy1236.hanglisten.TwitchHlsRecoveryTest"
     }
 
     buildTypes {
@@ -56,14 +57,6 @@ dependencies {
 
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.26.5")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
-
-// Reuse the Android JVM test compilation without adding a test runtime dependency.
-tasks.register<JavaExec>("testTwitchUnit") {
-    val unitTest = tasks.named<Test>("testDebugUnitTest").get()
-    dependsOn("compileDebugUnitTestKotlin")
-    classpath(unitTest.testClassesDirs, unitTest.classpath)
-    mainClass.set("dev.willy1236.hanglisten.TwitchAdFilterTest")
-}
-
-tasks.named("check") { dependsOn("testTwitchUnit") }

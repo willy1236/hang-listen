@@ -1,16 +1,14 @@
 package dev.willy1236.hanglisten
 
-/** Runs on the JVM without starting Android or depending on the Twitch network. */
-object TwitchAdFilterTest {
-    @JvmStatic
-    fun main(args: Array<String>) {
-        marksDatedAndTitledAdsAsGaps()
-        handlesAllAdWindowAndRepeatedFiltering()
-        leavesNormalAndMasterPlaylistsIntact()
-        println("3 Twitch HLS unit tests passed")
-    }
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-    private fun marksDatedAndTitledAdsAsGaps() {
+class TwitchAdFilterTest {
+    private val filter = TwitchAdFilter()
+
+    @Test
+    fun marksDatedAndTitledAdsAsGaps() {
         val playlist = """
             #EXTM3U
             #EXT-X-VERSION:6
@@ -36,10 +34,11 @@ object TwitchAdFilterTest {
         val expected = listOf("4413.ts", "4414.ts", "4416.ts").fold(playlist) { text, uri ->
             text.replace("\n$uri", "\n#EXT-X-GAP\n$uri")
         }
-        expect(expected, TwitchAdFilter.filter(playlist))
+        assertEquals(expected, filter.filter(playlist))
     }
 
-    private fun handlesAllAdWindowAndRepeatedFiltering() {
+    @Test
+    fun handlesAllAdWindowAndRepeatedFiltering() {
         val playlist = """
             #EXTM3U
             #EXT-X-TARGETDURATION:2
@@ -67,18 +66,91 @@ object TwitchAdFilterTest {
             #EXTINF:2.000,Amazon
             ad2.ts
         """.trimIndent()
-        expect(expected, TwitchAdFilter.filter(playlist))
-        expect(expected, TwitchAdFilter.filter(expected))
+        assertEquals(expected, filter.filter(playlist))
+        assertEquals(expected, filter.filter(expected))
     }
 
-    private fun leavesNormalAndMasterPlaylistsIntact() {
+    @Test
+    fun leavesNormalAndMasterPlaylistsIntact() {
         val live = "#EXTM3U\r\n#EXTINF:2.000,\r\ncontent.ts\r\n"
         val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000\naudio.m3u8\n"
-        expect(live, TwitchAdFilter.filter(live))
-        expect(master, TwitchAdFilter.filter(master))
+        assertEquals(live, filter.filter(live))
+        assertEquals(master, filter.filter(master))
     }
 
-    private fun expect(expected: String, actual: String) {
-        check(expected == actual) { "Expected:\n$expected\nActual:\n$actual" }
+    @Test
+    fun plannedDurationDoesNotEndAnOverrunOrExtendAShortFill() {
+        val window = playlist(4, """
+            #EXT-X-PROGRAM-DATE-TIME:2026-06-27T13:10:22Z
+            #EXT-X-DATERANGE:ID="stitched-ad-overrun",START-DATE="2026-06-27T13:10:22Z",PLANNED-DURATION=2
+            #EXTINF:2.0,
+            ad-one.ts
+            #EXTINF:2.0,
+            ad-two.ts
+            #EXT-X-DISCONTINUITY
+            #EXTINF:2.0,live
+            live.ts
+            #EXT-X-DATERANGE:ID="stitched-ad-short",CLASS="twitch-stitched-ad",START-DATE="2026-06-27T13:10:28Z",PLANNED-DURATION=90
+            #EXTINF:2.0,
+            ad-three.ts
+            #EXT-X-DISCONTINUITY
+            #EXTINF:2.0,live
+            live-again.ts
+        """)
+        assertEquals(listOf("ad-one.ts", "ad-two.ts", "ad-three.ts"), gapUris(filter.filter(window)))
     }
+
+    @Test
+    fun carriesAnOpenAdAndAppliesAClosedRangeUpdateAcrossReloads() {
+        val first = playlist(9, """
+            #EXT-X-DATERANGE:ID="stitched-ad-update",START-DATE="2026-06-27T13:10:20Z",PLANNED-DURATION=2
+            #EXT-X-PROGRAM-DATE-TIME:2026-06-27T13:10:20Z
+            #EXTINF:2.0,
+            a.ts
+        """)
+        val continued = playlist(10, """
+            #EXTINF:2.0,
+            b.ts
+            #EXTINF:2.0,
+            c.ts
+        """)
+        val closed = playlist(11, """
+            #EXT-X-DATERANGE:ID="stitched-ad-update",END-DATE="2026-06-27T13:10:26Z"
+            #EXT-X-PROGRAM-DATE-TIME:2026-06-27T13:10:24Z
+            #EXTINF:2.0,
+            c.ts
+            #EXT-X-DISCONTINUITY
+            #EXTINF:2.0,
+            d.ts
+        """)
+        assertEquals(listOf("a.ts"), gapUris(filter.filter(first)))
+        assertEquals(listOf("b.ts", "c.ts"), gapUris(filter.filter(continued)))
+        val output = filter.filter(closed)
+        assertEquals(listOf("c.ts"), gapUris(output))
+        assertTrue("#EXT-X-DISCONTINUITY" in output)
+        assertTrue("#EXT-X-MEDIA-SEQUENCE:11" in output)
+    }
+
+    @Test
+    fun replaysCapturedTwitchPrerollMixedAndLiveWindows() {
+        val shapes = mutableSetOf<Pair<Boolean, Boolean>>()
+        for (capture in 10..24) {
+            val resource = requireNotNull(javaClass.getResource("/twitch/capture-$capture.m3u8")).readText()
+            val expected = resource.lines().zipWithNext().filter { (line, next) ->
+                line.startsWith("#EXTINF:") && ",Amazon|" in line && next.endsWith(".ts")
+            }.map { it.second }
+            shapes += expected.isNotEmpty() to (",live\n" in resource)
+            assertEquals("capture $capture", expected, gapUris(filter.filter(resource)))
+        }
+        assertTrue(true to false in shapes)
+        assertTrue(true to true in shapes)
+        assertTrue(false to true in shapes)
+    }
+
+    private fun playlist(sequence: Long, media: String) =
+        "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:$sequence\n" + media.trimIndent()
+
+    private fun gapUris(value: String) = value.lines().zipWithNext()
+        .filter { (line, next) -> line == "#EXT-X-GAP" && !next.startsWith('#') }
+        .map { it.second }
 }
