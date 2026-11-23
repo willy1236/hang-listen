@@ -10,6 +10,7 @@ internal interface StreamPlayback {
 
     val inAd: Boolean get() = false
     val note: String? get() = null
+    val pointsBalance: ChannelPoints? get() = null
 
     suspend fun load()
     fun onTimeline(timeline: Timeline) = Unit

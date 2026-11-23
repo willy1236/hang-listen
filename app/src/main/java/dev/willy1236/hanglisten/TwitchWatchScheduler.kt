@@ -11,6 +11,7 @@ import kotlinx.coroutines.yield
 internal class TwitchWatchScheduler(
     private val scope: CoroutineScope,
     private val clock: () -> Long,
+    private val onSelectionChanged: (Set<String>) -> Unit = {},
     private val report: suspend (String, Permit) -> Unit,
 ) {
     enum class Phase { PLAYING, BUFFERING, AD, HELD, OFFLINE }
@@ -42,6 +43,7 @@ internal class TwitchWatchScheduler(
 
     private val tracks = mutableMapOf<String, Track>()
     private var ordered = emptyList<Channel>()
+    private var selected = emptySet<String>()
     private var wakeup: Job? = null
 
     fun update(channels: List<Channel>) {
@@ -74,6 +76,10 @@ internal class TwitchWatchScheduler(
             }
             channel.login.takeIf { retainsSlot }
         }.take(2).toSet()
+        if (selected != eligible) {
+            selected = eligible
+            onSelectionChanged(eligible)
+        }
 
         var next = Long.MAX_VALUE
         for ((login, track) in tracks) {

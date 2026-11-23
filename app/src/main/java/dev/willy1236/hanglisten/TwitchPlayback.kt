@@ -12,17 +12,29 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.io.IOException
 
 /** Binds Twitch sources to players and owns switching between authenticated and guest HLS. */
 @OptIn(UnstableApi::class)
-internal class TwitchPlayback(context: Context, private val scope: CoroutineScope) {
+internal class TwitchPlayback(
+    context: Context,
+    private val scope: CoroutineScope,
+    balancesChanged: () -> Unit,
+) {
     private val account = TwitchAccount.get(context)
     private val dataSource = DefaultDataSource.Factory(context)
     private val points = TwitchWatchPoints(scope, account)
     private val bindings = LinkedHashMap<String, Channel>()
 
     init {
+        scope.launch {
+            points.balances.drop(1).collect {
+                // A selection can change while the service is already publishing a snapshot.
+                yield()
+                balancesChanged()
+            }
+        }
         scope.launch {
             account.session.drop(1).collect { session ->
                 bindings.values.toList().forEach { it.accountChanged(session) }
@@ -64,6 +76,8 @@ internal class TwitchPlayback(context: Context, private val scope: CoroutineScop
         private var retry: Job? = null
         override var inAd = false
             private set
+        override val pointsBalance get() = points.balances.value[login]
+            ?.takeIf { authenticated != null && authenticated === account.session.value }
         override val note: String?
             get() = if (hasSource && authenticated == null && account.session.value != null) {
                 "目前匿名播放，台點暫停"

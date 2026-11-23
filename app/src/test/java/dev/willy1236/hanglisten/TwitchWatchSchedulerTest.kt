@@ -16,6 +16,24 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TwitchWatchSchedulerTest {
     @Test
+    fun publishesSelectionForTheBalanceDisplayIncludingTimedReplacement() = runTest {
+        val selection = mutableListOf<Set<String>>()
+        val scheduler = TwitchWatchScheduler(backgroundScope, testScheduler::currentTime, selection::add) { _, _ -> }
+        fun update(a: Phase, b: Phase) = scheduler.update(
+            listOf(Channel("a", a), Channel("b", b), Channel("c", Phase.PLAYING)),
+        )
+
+        update(Phase.PLAYING, Phase.PLAYING)
+        update(Phase.BUFFERING, Phase.PLAYING)
+        tick(14_999)
+        assertEquals(listOf(setOf("a", "b")), selection)
+        tick(1)
+        update(Phase.PLAYING, Phase.HELD)
+        scheduler.update(emptyList())
+        assertEquals(listOf(setOf("a", "b"), setOf("b", "c"), setOf("a", "c"), emptySet()), selection)
+    }
+
+    @Test
     fun repeatedBufferingAndAnAdKeepButDoNotAddWatchTime() = runTest {
         val reported = mutableListOf<String>()
         val scheduler = recorder(reported)

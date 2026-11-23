@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -12,27 +14,32 @@ import java.util.Base64
 
 /** Scoped to PlaybackService. Takes playlist order and authenticated playback phases from TwitchPlayback. */
 internal class TwitchWatchPoints(scope: CoroutineScope, private val account: TwitchAccount) {
-    private class Broadcast {
-        var id: String? = null
-        val claimed = LinkedHashSet<String>()
-    }
-
-    private val broadcasts = mutableMapOf<String, Broadcast>()
+    private val ledger = TwitchPointsLedger()
+    private var selectedChannels = emptySet<String>()
+    private val _balances = MutableStateFlow(emptyMap<String, ChannelPoints>())
+    val balances = _balances.asStateFlow()
     private var cachedSpade: Pair<String, Long>? = null
     private var currentSession: TwitchAccount.Session? = null
-    private val scheduler = TwitchWatchScheduler(scope, SystemClock::elapsedRealtime, ::report)
+    private val scheduler = TwitchWatchScheduler(
+        scope, SystemClock::elapsedRealtime,
+        onSelectionChanged = {
+            selectedChannels = it
+            publishBalances()
+        },
+        report = ::report,
+    )
 
     fun update(session: TwitchAccount.Session?, channels: List<TwitchWatchScheduler.Channel>) {
         if (currentSession !== session) {
             scheduler.update(emptyList())
-            broadcasts.clear()
+            ledger.retain(emptySet())
             currentSession = session
         }
         if (session == null) return
 
         val watching = channels.filter { it.phase != TwitchWatchScheduler.Phase.OFFLINE }
             .mapTo(mutableSetOf()) { it.login }
-        broadcasts.keys.retainAll(watching)
+        ledger.retain(watching)
         scheduler.update(channels)
     }
 
@@ -54,13 +61,21 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         val broadcastId = user.optJSONObject("stream")?.optString("id")?.takeIf(String::isNotBlank) ?: return
         val channelId = user.optString("id").takeIf(String::isNotBlank) ?: return
         if (!permit.active()) return
-        val watched = broadcasts.getOrPut(channel, ::Broadcast)
-        val changed = watched.id != null && watched.id != broadcastId
-        watched.id = broadcastId
-        if (changed) {
+        if (ledger.startBroadcast(channel, broadcastId)) {
+            publishBalances()
             permit.newBroadcast()
             return
         }
+
+        // Read the first baseline before sending this session's first watch event.
+        try {
+            checkPoints(channel, channelId, session, permit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logFailure(channel, "points check", e)
+        }
+        if (!permit.active()) return
 
         try {
             val spade = resolveSpade(channel)
@@ -91,22 +106,12 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         } catch (e: Exception) {
             logFailure(channel, "watch event", e)
         }
-
-        if (!permit.active()) return
-        try {
-            claimBonus(channel, channelId, session, watched, permit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logFailure(channel, "bonus check", e)
-        }
     }
 
-    private suspend fun claimBonus(
+    private suspend fun checkPoints(
         channel: String,
         channelId: String,
         session: TwitchAccount.Session,
-        watched: Broadcast,
         permit: TwitchWatchScheduler.Permit,
     ) {
         val data = gql(
@@ -115,10 +120,19 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
             "7fe050e3761eb2cf258d70ee1a21cbd76fa8cf3d7e7b12fc437e7029d446b5e3",
             JSONObject().put("channelLogin", channel),
         )
-        val claim = data?.optJSONObject("community")?.optJSONObject("channel")?.optJSONObject("self")
-            ?.optJSONObject("communityPoints")?.optJSONObject("availableClaim")?.optString("id")
+        val points = data?.optJSONObject("community")?.optJSONObject("channel")?.optJSONObject("self")
+            ?.optJSONObject("communityPoints") ?: return
+        if (!permit.active()) return
+        ledger.observe(channel, points.opt("balance"))?.let { change ->
+            val sign = if (change.delta > 0) "+" else ""
+            Log.i(TAG, "$channel: points ${change.old} -> ${change.new} " +
+                "($sign${change.delta}, ${change.reason.name.lowercase()})")
+        }
+        publishBalances()
+
+        val claim = points.optJSONObject("availableClaim")?.optString("id")
             ?.takeIf(String::isNotBlank) ?: return
-        if (claim in watched.claimed || !permit.active()) return
+        if (ledger.wasClaimed(channel, claim) || !permit.active()) return
         val result = gql(
             session,
             "ClaimCommunityPoints",
@@ -128,9 +142,12 @@ internal class TwitchWatchPoints(scope: CoroutineScope, private val account: Twi
         if (result == null || !result.isNull("error")) throw IOException("bonus claim rejected")
         // Retain confirmed IDs across pause and ranking changes. If the outcome was uncertain,
         // re-query availability first and only retry that same server-issued claim ID.
-        watched.claimed.add(claim)
-        if (watched.claimed.size > 64) watched.claimed.remove(watched.claimed.first())
+        ledger.recordClaim(channel, claim)
         Log.i(TAG, "$channel: bonus claimed")
+    }
+
+    private fun publishBalances() {
+        _balances.value = ledger.selectedBalances(selectedChannels)
     }
 
     private suspend fun resolveSpade(channel: String): String {

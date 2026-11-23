@@ -61,6 +61,7 @@ class PlaybackService : Service() {
         val status: Status,
         val volume: Float,
         val message: String?,
+        val pointsBalance: ChannelPoints?,
     )
 
     private class Entry(val id: Long, val source: StreamSource, val player: ExoPlayer) {
@@ -99,7 +100,7 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(AudioManager::class.java)
-        twitch = TwitchPlayback(this, scope)
+        twitch = TwitchPlayback(this, scope) { publish(updateNotification = false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "播放中", NotificationManager.IMPORTANCE_LOW),
         )
@@ -334,12 +335,20 @@ class PlaybackService : Service() {
     }
 
     private fun publish(updateNotification: Boolean = true) {
+        entries.values.forEach(::updatePlaybackActivity)
         _streams.value = entries.values.map {
-            updatePlaybackActivity(it)
             val status = if (it.playback.inAd && it.player.playWhenReady &&
                 it.status in setOf(Status.PLAYING, Status.BUFFERING)
             ) Status.AD_BREAK else it.status
-            StreamState(it.id, it.source.key, it.source.label, status, it.volume, it.message ?: it.playback.note)
+            StreamState(
+                id = it.id,
+                channel = it.source.key,
+                label = it.source.label,
+                status = status,
+                volume = it.volume,
+                message = it.message ?: it.playback.note,
+                pointsBalance = it.playback.pointsBalance,
+            )
         }
         if (updateNotification) updateNotification()
         saveSession()
