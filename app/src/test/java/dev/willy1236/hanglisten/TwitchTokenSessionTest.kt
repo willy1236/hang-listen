@@ -84,6 +84,23 @@ class TwitchTokenSessionTest {
     }
 
     @Test
+    fun permanentRefreshRefusalKeepsTheAccessTokenUntilTwitchRejectsIt() = runTest {
+        var rotations = 0
+        var invalidated = false
+        val session = TwitchTokenSession(backgroundScope, tokens(expiry = 15_000), testScheduler::currentTime, rotate = {
+            rotations++
+            null
+        }, persist = { error("No pair to save") }, invalidated = { invalidated = true })
+        assertEquals("old-access", session.authenticated { it })
+        assertFalse(invalidated)
+        assertEquals("old-access", session.authenticated { it })
+        assertEquals(1, rotations)
+        assertNull(session.authenticated { throw TwitchTokenSession.AuthRejected() })
+        assertTrue(invalidated)
+        assertEquals(1, rotations)
+    }
+
+    @Test
     fun cancellingARequestStillSavesSingleUseRotationButLogoutDoesNotRestoreIt() = runTest {
         suspend fun rotateOnce(logout: Boolean): Int {
             val release = CompletableDeferred<Unit>()

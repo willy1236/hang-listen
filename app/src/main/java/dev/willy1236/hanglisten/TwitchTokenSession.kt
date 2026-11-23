@@ -21,6 +21,7 @@ internal class TwitchTokenSession(
     private var current: Tokens? = initial
     private var rotating: Deferred<Result<Tokens?>>? = null
     private var retryAt = 0L
+    private var rotationDisabled = false
 
     suspend fun <T> authenticated(action: suspend (String) -> T): T? =
         withTokens { action(it.access) }
@@ -39,10 +40,13 @@ internal class TwitchTokenSession(
 
     private suspend fun <T> withTokens(action: suspend (Tokens) -> T): T? {
         var tokens = current ?: return null
-        if (tokens.refresh != null && tokens.expiresAt?.let { it <= clock() + REFRESH_LEAD_MS } == true) {
+        if (!rotationDisabled && tokens.refresh != null &&
+            tokens.expiresAt?.let { it <= clock() + REFRESH_LEAD_MS } == true
+        ) {
             val previous = tokens
             tokens = try {
-                replace(previous) ?: return null
+                // A refused exchange does not prove the current access token is unusable.
+                replace(previous) ?: current ?: return null
             } catch (e: IOException) {
                 // During a transient refresh failure, an unexpired token can still work.
                 if (previous.expiresAt?.let { it > clock() } != true || current !== previous) throw e
@@ -52,7 +56,11 @@ internal class TwitchTokenSession(
         return try {
             action(tokens)
         } catch (_: AuthRejected) {
-            val fresh = replace(tokens) ?: return null
+            val fresh = replace(tokens)
+            if (fresh == null) {
+                if (current === tokens) invalidate()
+                return null
+            }
             try {
                 action(fresh)
             } catch (_: AuthRejected) {
@@ -64,13 +72,14 @@ internal class TwitchTokenSession(
 
     private suspend fun replace(observed: Tokens): Tokens? {
         if (current !== observed) return current
+        if (rotationDisabled) return null
         if (retryAt > clock()) throw IOException("Twitch token refresh cooling down")
         val exchange = rotating ?: scope.async(start = CoroutineStart.LAZY) {
             try {
                 val fresh = observed.refresh?.let { rotate(it) }
                 if (current !== observed) return@async Result.success(current)
                 if (fresh == null) {
-                    invalidate()
+                    rotationDisabled = true
                 } else {
                     try {
                         persist(fresh)

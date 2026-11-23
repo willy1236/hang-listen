@@ -49,7 +49,11 @@ internal object TwitchHttp {
         )
         if (response.code == 401 && token != null) throw TwitchTokenSession.AuthRejected()
         if (!response.success) throw IOException("$operation HTTP ${response.code}")
-        val json = response.json()
+        val json = try {
+            response.json()
+        } catch (e: org.json.JSONException) {
+            throw IOException("$operation 回應格式錯誤", e)
+        }
         val errors = json.optJSONArray("errors")
         if (errors != null && errors.length() > 0) {
             for (index in 0 until errors.length()) {

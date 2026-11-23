@@ -46,6 +46,7 @@ Twitch 可以直接匿名收聽。要累積台點，在掛聽按「登入 Twitch
 ## 已知限制
 
 - 播放、台點及 Device Code 登入使用 Twitch 的非公開介面及 Android TV Client ID。這個 Client ID 屬於 Twitch，Twitch 開放的自有應用註冊流程不提供等效的第一方 TV 授權。Twitch 變更權限或介面時，功能可能失效。
+- Android TV 授權若回報 `expires_in=0`，掛聽每小時驗證一次。Twitch 可能要求 TV client secret 才接受 refresh。若無法更新憑證，掛聽會沿用仍有效的 access token，失效後提示重新授權。
 - YouTube 靠 NewPipeExtractor 解析，YouTube 改版時要升級它的版本。
 - YouTube 只支援直播，一般影片與已結束的直播會顯示未開台。
 - 掛聽依清單順序最多追蹤兩個登入播放的 Twitch 台，觀看回報與 bonus 查詢均採同一選台策略。暫停或重連會讓出名額，插播與最初 15 秒的緩衝會保留名額。未選入的台保留已有的計時，重新選入時接著算。Twitch 實際入帳由伺服器決定。App 不處理 Drops。

@@ -201,12 +201,22 @@ internal class TwitchAccount private constructor(context: Context) {
             client + mapOf("grant_type" to "refresh_token", "refresh_token" to refresh),
             headers,
         )
-        if (response.code in setOf(400, 401, 403)) return null
+        if (response.code == 401 || response.code == 403) return null
+        if (response.code == 400) {
+            val error = runCatching { response.json() }.getOrNull()
+            val message = error?.optString("message").orEmpty()
+            if (message.equals("missing client secret", ignoreCase = true)) {
+                Log.w(TAG, "Twitch TV client does not accept this refresh without a client secret")
+                return null
+            }
+            if (message.contains("invalid refresh token", ignoreCase = true) ||
+                message.contains("expired refresh token", ignoreCase = true) ||
+                error?.optString("error") == "invalid_grant"
+            ) return null
+        }
         if (!response.success) throw IOException("Twitch refresh HTTP ${response.code}")
         return try {
-            val tokens = parseTokens(response.json())
-            if (tokens.refresh == null) throw IOException("Missing replacement Twitch refresh token")
-            tokens
+            parseTokens(response.json())
         } catch (e: org.json.JSONException) {
             throw IOException("Invalid Twitch refresh response", e)
         }

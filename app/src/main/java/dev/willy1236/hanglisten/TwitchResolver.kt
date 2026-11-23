@@ -49,8 +49,9 @@ object TwitchResolver {
         val data = (if (graphql == null) TwitchHttp.graphql(request) else graphql(request)) ?: return null
         val access = data.optJSONObject("streamPlaybackAccessToken")
             ?: throw IOException("找不到頻道 $channel")
-        val token = access.getString("value")
-        val sig = access.getString("signature")
+        val token = access.optString("value")
+        val sig = access.optString("signature")
+        if (token.isBlank() || sig.isBlank()) throw IOException("缺少 Twitch 播放憑證")
 
         val usherUrl = Uri.parse("https://usher.ttvnw.net/api/channel/hls/$channel.m3u8")
             .buildUpon()
