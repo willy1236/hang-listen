@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     private val history by lazy { ChannelHistory(this) }
     private val twitchAccount by lazy { TwitchAccount.get(this) }
     private var ignoringBatteryOptimization by mutableStateOf(true)
+    private var crashReport by mutableStateOf<String?>(null)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        crashReport = CrashLog.pending(this)
 
         setContent {
             AppTheme {
@@ -107,6 +109,9 @@ class MainActivity : ComponentActivity() {
                     twitchAccount = twitchAccount,
                     ignoringBatteryOptimization = ignoringBatteryOptimization,
                     onRequestBatteryExemption = ::requestBatteryExemption,
+                    hasCrashReport = crashReport != null,
+                    onShareCrashReport = ::shareCrashReport,
+                    onDismissCrashReport = ::dismissCrashReport,
                 )
             }
         }
@@ -135,6 +140,21 @@ class MainActivity : ComponentActivity() {
                 .setData(Uri.parse("package:$packageName")),
         )
     }
+
+    private fun shareCrashReport() {
+        val report = crashReport ?: return
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "掛聽閃退紀錄")
+            .putExtra(Intent.EXTRA_TEXT, report)
+        startActivity(Intent.createChooser(send, "分享閃退紀錄"))
+        dismissCrashReport()
+    }
+
+    private fun dismissCrashReport() {
+        CrashLog.clear(this)
+        crashReport = null
+    }
 }
 
 @Composable
@@ -158,6 +178,9 @@ private fun MainScreen(
     twitchAccount: TwitchAccount,
     ignoringBatteryOptimization: Boolean,
     onRequestBatteryExemption: () -> Unit,
+    hasCrashReport: Boolean,
+    onShareCrashReport: () -> Unit,
+    onDismissCrashReport: () -> Unit,
 ) {
     val emptyStreams = remember { MutableStateFlow(emptyList<PlaybackService.StreamState>()) }
     val notPaused = remember { MutableStateFlow(false) }
@@ -192,6 +215,27 @@ private fun MainScreen(
             ) {
                 Text("掛聽", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 TwitchAccountControl(twitchAccount)
+            }
+
+            if (hasCrashReport) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "上次閃退了，把紀錄傳給開發者",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = onDismissCrashReport) { Text("略過") }
+                        TextButton(onClick = onShareCrashReport) { Text("分享") }
+                    }
+                }
             }
 
             if (!ignoringBatteryOptimization) {
