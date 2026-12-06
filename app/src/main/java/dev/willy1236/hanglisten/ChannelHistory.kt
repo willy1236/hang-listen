@@ -23,6 +23,12 @@ class ChannelHistory(context: Context) {
         save(_channels.value.filter { it != channel })
     }
 
+    /** 復原 [forget]：放回原本的位置，而不是像 [record] 一樣排到最前面。 */
+    fun restore(channel: String, index: Int) {
+        val rest = _channels.value.filter { it != channel }
+        save((rest.take(index) + channel + rest.drop(index)).take(MAX))
+    }
+
     private fun save(list: List<String>) {
         _channels.value = list
         prefs.edit().putString(KEY, list.joinToString("\n")).apply()
