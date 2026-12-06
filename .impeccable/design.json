@@ -1,0 +1,775 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T17:39:35+00:00",
+  "title": "Design System: 掛聽 HangListen",
+  "extensions": {
+    "colorMeta": {
+      "lamp-lit-dark": {
+        "role": "primary",
+        "displayName": "鎢絲琥珀 Tungsten Amber（深色）",
+        "tonalRamp": [
+          "#150800",
+          "#381F00",
+          "#5E3900",
+          "#875500",
+          "#AB7700",
+          "#C79D56",
+          "#E4C491",
+          "#FFECCB"
+        ]
+      },
+      "lamp-lit-light": {
+        "role": "primary",
+        "displayName": "鎢絲琥珀 Tungsten Amber（淺色）",
+        "tonalRamp": [
+          "#170600",
+          "#3B1C00",
+          "#643500",
+          "#8F5000",
+          "#B37200",
+          "#CF9A51",
+          "#E9C28E",
+          "#FFEAC9"
+        ]
+      },
+      "lamp-filament-dark": {
+        "role": "primary",
+        "displayName": "燈絲白 Filament（深色）",
+        "tonalRamp": [
+          "#0E0B03",
+          "#2A2512",
+          "#494226",
+          "#6B613C",
+          "#8D825C",
+          "#AEA587",
+          "#D0C9B2",
+          "#F3EFE0"
+        ]
+      },
+      "lamp-filament-light": {
+        "role": "primary",
+        "displayName": "燈絲白 Filament（淺色）",
+        "tonalRamp": [
+          "#100A00",
+          "#2E2406",
+          "#4F4014",
+          "#735F24",
+          "#958147",
+          "#B4A477",
+          "#D4C9A7",
+          "#F6EED8"
+        ]
+      },
+      "lamp-glow-dark": {
+        "role": "primary",
+        "displayName": "燈暈 Glow（深色）",
+        "tonalRamp": [
+          "#150800",
+          "#381F00",
+          "#5E3900",
+          "#875500",
+          "#AB7700",
+          "#C79D56",
+          "#E4C491",
+          "#FFECCB"
+        ],
+        "canonical": "Compose 0x55F2B544 (alpha 55)"
+      },
+      "lamp-glow-light": {
+        "role": "primary",
+        "displayName": "燈暈 Glow（淺色）",
+        "tonalRamp": [
+          "#170600",
+          "#3B1C00",
+          "#643500",
+          "#8F5000",
+          "#B37200",
+          "#CF9A51",
+          "#E9C28E",
+          "#FFEAC9"
+        ],
+        "canonical": "Compose 0x44E59A12 (alpha 44)"
+      },
+      "lit-text-dark": {
+        "role": "primary",
+        "displayName": "播放文字琥珀 Lit Text（深色）",
+        "tonalRamp": [
+          "#110A00",
+          "#302301",
+          "#533F08",
+          "#785D16",
+          "#9B7E3C",
+          "#B9A270",
+          "#D9C7A2",
+          "#F9EDD5"
+        ]
+      },
+      "lit-text-light": {
+        "role": "primary",
+        "displayName": "播放文字琥珀 Lit Text（淺色）",
+        "tonalRamp": [
+          "#150800",
+          "#361F00",
+          "#5C3907",
+          "#845614",
+          "#A8773B",
+          "#C59D6F",
+          "#E2C3A2",
+          "#FFEBD5"
+        ]
+      },
+      "lamp-off-dark": {
+        "role": "neutral",
+        "displayName": "熄燈灰 Lamp Off（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242529",
+          "#404248",
+          "#5E6169",
+          "#7F828A",
+          "#A2A5AC",
+          "#C7C9CE",
+          "#EDEEF2"
+        ]
+      },
+      "lamp-off-light": {
+        "role": "neutral",
+        "displayName": "熄燈灰 Lamp Off（淺色）",
+        "tonalRamp": [
+          "#0D0B08",
+          "#28251F",
+          "#464138",
+          "#676054",
+          "#898175",
+          "#AAA49A",
+          "#CDC8C1",
+          "#F1EEE9"
+        ]
+      },
+      "lamp-fault-dark": {
+        "role": "secondary",
+        "displayName": "斷線紅 Fault Red（深色）",
+        "tonalRamp": [
+          "#1F0000",
+          "#4A0605",
+          "#7A1512",
+          "#AE2721",
+          "#D64F43",
+          "#EE8174",
+          "#FFB0A5",
+          "#FFDFD7"
+        ]
+      },
+      "lamp-fault-light": {
+        "role": "secondary",
+        "displayName": "斷線紅 Fault Red（淺色）",
+        "tonalRamp": [
+          "#1F0000",
+          "#490806",
+          "#791913",
+          "#AC2B23",
+          "#D35245",
+          "#EC8375",
+          "#FFB2A6",
+          "#FFE0D8"
+        ]
+      },
+      "error-text-dark": {
+        "role": "secondary",
+        "displayName": "錯誤文字紅 Error Text（深色）",
+        "tonalRamp": [
+          "#1A0403",
+          "#401513",
+          "#6B2B27",
+          "#99423D",
+          "#BF645D",
+          "#D98E87",
+          "#F3B9B2",
+          "#FFE4E0"
+        ]
+      },
+      "error-text-light": {
+        "role": "secondary",
+        "displayName": "錯誤文字紅 Error Text（淺色）",
+        "tonalRamp": [
+          "#1E0000",
+          "#480A07",
+          "#771B15",
+          "#AA2E25",
+          "#D15447",
+          "#EA8476",
+          "#FFB2A7",
+          "#FFE0D8"
+        ]
+      },
+      "error-container-dark": {
+        "role": "secondary",
+        "displayName": "錯誤底 Error Container（深色）",
+        "tonalRamp": [
+          "#140706",
+          "#361D1B",
+          "#5B3633",
+          "#84524C",
+          "#A8736D",
+          "#C59993",
+          "#E2C0BC",
+          "#FFE9E6"
+        ]
+      },
+      "error-container-light": {
+        "role": "secondary",
+        "displayName": "錯誤底 Error Container（淺色）",
+        "tonalRamp": [
+          "#0F0A09",
+          "#2C2221",
+          "#4D3E3D",
+          "#705B5A",
+          "#927C7B",
+          "#B2A09F",
+          "#D3C5C4",
+          "#F5ECEB"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "夜墨 Night Ink（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242528",
+          "#404246",
+          "#5F6167",
+          "#808288",
+          "#A3A5AA",
+          "#C7C9CD",
+          "#EDEEF1"
+        ]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "暖紙 Warm Paper（淺色）",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272521",
+          "#44423C",
+          "#656159",
+          "#86827A",
+          "#A8A59E",
+          "#CBC9C4",
+          "#F0EEEB"
+        ]
+      },
+      "ink-on-night": {
+        "role": "neutral",
+        "displayName": "夜字（深色）",
+        "tonalRamp": [
+          "#0C0B08",
+          "#27251F",
+          "#464238",
+          "#666154",
+          "#888275",
+          "#A9A59A",
+          "#CCC9C1",
+          "#F1EEE9"
+        ]
+      },
+      "ink-on-paper": {
+        "role": "neutral",
+        "displayName": "紙字（淺色）",
+        "tonalRamp": [
+          "#0C0B0A",
+          "#262522",
+          "#44423E",
+          "#64615B",
+          "#85827C",
+          "#A7A5A0",
+          "#CBC9C5",
+          "#F0EEEC"
+        ]
+      },
+      "muted-on-night": {
+        "role": "neutral",
+        "displayName": "安靜字（深色）",
+        "tonalRamp": [
+          "#0D0B07",
+          "#28251D",
+          "#464237",
+          "#676152",
+          "#898272",
+          "#AAA598",
+          "#CDC9BF",
+          "#F1EEE8"
+        ]
+      },
+      "muted-on-paper": {
+        "role": "neutral",
+        "displayName": "安靜字（淺色）",
+        "tonalRamp": [
+          "#0D0B08",
+          "#28251F",
+          "#464138",
+          "#676054",
+          "#888175",
+          "#AAA49A",
+          "#CDC9C1",
+          "#F1EEE9"
+        ]
+      },
+      "dock-night": {
+        "role": "neutral",
+        "displayName": "Dock 底（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#232528",
+          "#404247",
+          "#5E6168",
+          "#7F8289",
+          "#A2A5AB",
+          "#C7C9CD",
+          "#EDEEF1"
+        ]
+      },
+      "dock-paper": {
+        "role": "neutral",
+        "displayName": "Dock 底（淺色）",
+        "tonalRamp": [
+          "#0C0B08",
+          "#27251F",
+          "#464239",
+          "#666156",
+          "#878276",
+          "#A9A49B",
+          "#CCC9C2",
+          "#F0EEE9"
+        ]
+      },
+      "well-night": {
+        "role": "neutral",
+        "displayName": "井色（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#232529",
+          "#3F4248",
+          "#5E6169",
+          "#7F828B",
+          "#A2A5AC",
+          "#C7C9CF",
+          "#EDEEF2"
+        ]
+      },
+      "well-paper": {
+        "role": "neutral",
+        "displayName": "井色（淺色）",
+        "tonalRamp": [
+          "#0D0B08",
+          "#28251F",
+          "#464139",
+          "#676055",
+          "#888275",
+          "#AAA49A",
+          "#CDC9C1",
+          "#F1EEE9"
+        ]
+      },
+      "well-raised-night": {
+        "role": "neutral",
+        "displayName": "高井色（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#232529",
+          "#404248",
+          "#5E6169",
+          "#7F828B",
+          "#A2A5AC",
+          "#C7C9CE",
+          "#EDEEF2"
+        ]
+      },
+      "well-raised-paper": {
+        "role": "neutral",
+        "displayName": "高井色（淺色）",
+        "tonalRamp": [
+          "#0D0B07",
+          "#28251E",
+          "#474137",
+          "#676053",
+          "#898173",
+          "#AAA499",
+          "#CDC9C0",
+          "#F1EEE8"
+        ]
+      },
+      "hairline-night": {
+        "role": "neutral",
+        "displayName": "細線（深色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#232529",
+          "#404248",
+          "#5E6169",
+          "#7F828B",
+          "#A2A5AC",
+          "#C7C9CE",
+          "#EDEEF2"
+        ]
+      },
+      "hairline-paper": {
+        "role": "neutral",
+        "displayName": "細線（淺色）",
+        "tonalRamp": [
+          "#0D0B08",
+          "#28251E",
+          "#464138",
+          "#676054",
+          "#888274",
+          "#AAA499",
+          "#CDC9C0",
+          "#F1EEE9"
+        ]
+      },
+      "control-night": {
+        "role": "neutral",
+        "displayName": "控制色（深色）",
+        "tonalRamp": [
+          "#0D0B07",
+          "#28251D",
+          "#474136",
+          "#686150",
+          "#898271",
+          "#ABA497",
+          "#CDC9BE",
+          "#F1EEE7"
+        ]
+      },
+      "control-paper": {
+        "role": "neutral",
+        "displayName": "控制色（淺色）",
+        "tonalRamp": [
+          "#0C0B08",
+          "#27251F",
+          "#454239",
+          "#666155",
+          "#878276",
+          "#A9A59B",
+          "#CCC9C1",
+          "#F0EEE9"
+        ]
+      },
+      "primary-night": {
+        "role": "neutral",
+        "displayName": "Primary 暖白／墨（深色）",
+        "tonalRamp": [
+          "#0C0B08",
+          "#27251F",
+          "#464238",
+          "#666154",
+          "#888275",
+          "#A9A59A",
+          "#CCC9C1",
+          "#F1EEE9"
+        ]
+      },
+      "primary-paper": {
+        "role": "neutral",
+        "displayName": "Primary 暖白／墨（淺色）",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242529",
+          "#404247",
+          "#5F6168",
+          "#80828A",
+          "#A3A5AB",
+          "#C7C9CE",
+          "#EDEEF1"
+        ]
+      },
+      "signboard-violet": {
+        "role": "tertiary",
+        "displayName": "招牌 violet",
+        "tonalRamp": [
+          "#0E061C",
+          "#291B44",
+          "#483470",
+          "#6A4EA0",
+          "#8B70C5",
+          "#AC98DC",
+          "#CEC0F4",
+          "#F1E9FF"
+        ]
+      },
+      "signboard-sky": {
+        "role": "tertiary",
+        "displayName": "招牌 sky",
+        "tonalRamp": [
+          "#000E14",
+          "#042A34",
+          "#114959",
+          "#216B80",
+          "#478DA3",
+          "#79AEC0",
+          "#AAD1DE",
+          "#DAF3FC"
+        ]
+      },
+      "signboard-teal": {
+        "role": "tertiary",
+        "displayName": "招牌 teal",
+        "tonalRamp": [
+          "#000F0D",
+          "#002C28",
+          "#074D47",
+          "#167068",
+          "#41928A",
+          "#76B2AB",
+          "#A8D4CE",
+          "#D9F5F1"
+        ]
+      },
+      "signboard-blue": {
+        "role": "tertiary",
+        "displayName": "招牌 blue",
+        "tonalRamp": [
+          "#020A1E",
+          "#0D2447",
+          "#1E4175",
+          "#3160A6",
+          "#5282CC",
+          "#7FA7E2",
+          "#ADCBF8",
+          "#DCF0FF"
+        ]
+      },
+      "signboard-rose": {
+        "role": "tertiary",
+        "displayName": "招牌 rose",
+        "tonalRamp": [
+          "#1A020D",
+          "#410F29",
+          "#6C2148",
+          "#9B366A",
+          "#C1598C",
+          "#DC86AD",
+          "#F5B3CF",
+          "#FFE0F2"
+        ]
+      },
+      "signboard-leaf": {
+        "role": "tertiary",
+        "displayName": "招牌 leaf",
+        "tonalRamp": [
+          "#030F00",
+          "#132D02",
+          "#274D0B",
+          "#3D7119",
+          "#5E933F",
+          "#88B472",
+          "#B4D5A4",
+          "#E1F6D7"
+        ]
+      },
+      "signboard-mauve": {
+        "role": "tertiary",
+        "displayName": "招牌 mauve",
+        "tonalRamp": [
+          "#11080F",
+          "#2F1E2D",
+          "#51384E",
+          "#765471",
+          "#997593",
+          "#B89AB3",
+          "#D8C1D4",
+          "#F8E9F6"
+        ]
+      },
+      "signboard-slate": {
+        "role": "tertiary",
+        "displayName": "招牌 slate",
+        "tonalRamp": [
+          "#080B11",
+          "#1E2531",
+          "#384353",
+          "#536279",
+          "#74839B",
+          "#99A6BA",
+          "#C0CAD9",
+          "#E9EFF9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "App 標題、頁面標題、對話框標題；Material display/headline/titleLarge 皆收斂至此。"
+      },
+      "channel-name": {
+        "displayName": "Channel Name",
+        "purpose": "台名、空狀態主句、點數增減量（titleMedium）。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "輸入框文字、迷你播放列摘要（bodyLarge）。"
+      },
+      "supporting": {
+        "displayName": "Supporting",
+        "purpose": "狀態文字、說明、區段與日期標題（bodyMedium/bodySmall）。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "按鈕、選單項、所有 Material label 角色與 titleSmall。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "bulb-glow",
+        "value": "radial-gradient(#F2B54455 → transparent) at 2.4× bulb radius",
+        "purpose": "只屬於亮燈燈泡（14dp 以上）；容器與按鈕一律無陰影。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "bulb-flicker",
+        "value": "alpha 0.25↔0.7, 900ms linear, infinite reverse",
+        "purpose": "解析中、緩衝中的燈泡。"
+      },
+      {
+        "name": "screen-swap",
+        "value": "slideInHorizontally(width/4) + fadeIn togetherWith slideOut(width/4) + fadeOut",
+        "purpose": "主畫面與點數紀錄頁互換。"
+      },
+      {
+        "name": "predictive-back",
+        "value": "translationX progress×32dp, scale 1−progress×0.08, corner progress×28dp",
+        "purpose": "點數紀錄頁返回手勢預覽。"
+      },
+      {
+        "name": "list-item",
+        "value": "Modifier.animateItem() defaults",
+        "purpose": "台列與最近加過 chip 的增刪重排。"
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "燈泡五態 Bulb",
+      "kind": "custom",
+      "refersTo": "bulb",
+      "description": "每台狀態的燈泡：亮、閃、暗、空心、打叉；旁邊一定有狀態文字。",
+      "html": "<div class=\"ds-bulbs\"><span class=\"ds-bulb ds-lit\"></span><span class=\"ds-bulb ds-flicker\"></span><span class=\"ds-bulb ds-dim\"></span><span class=\"ds-bulb ds-off\"></span><span class=\"ds-bulb ds-fault\"></span></div>",
+      "css": ".ds-bulbs{display:flex;gap:20px;align-items:center;padding:16px;background:#16181D} .ds-bulb{width:14px;height:14px;border-radius:50%;display:inline-block;position:relative} .ds-lit{background:radial-gradient(circle at 40% 35%,#FFF2C4 0%,#F2B544 65%);box-shadow:0 0 0 0 transparent,0 0 14px 6px #F2B54455} .ds-flicker{background:#F2B544;animation:ds-flicker .9s linear infinite alternate} @keyframes ds-flicker{from{opacity:.25}to{opacity:.7}} .ds-dim{background:#F2B544;opacity:.45} .ds-off{border:1.5px solid #6A6D76;box-sizing:border-box} .ds-fault{background:#E0483D} .ds-fault::before,.ds-fault::after{content:'';position:absolute;left:50%;top:50%;width:9px;height:2px;border-radius:1px;background:#16181D;transform:translate(-50%,-50%) rotate(45deg)} .ds-fault::after{transform:translate(-50%,-50%) rotate(-45deg)} @media (prefers-reduced-motion:reduce){.ds-flicker{animation:none;opacity:.5}}"
+    },
+    {
+      "name": "台列 Stream Row",
+      "kind": "custom",
+      "refersTo": "stream-row",
+      "description": "燈泡＋招牌色標＋台名＋狀態文字＋細軌音量，右側低調移除鈕。",
+      "html": "<div class=\"ds-row\"><span class=\"ds-row-bulb\"></span><div class=\"ds-row-body\"><div class=\"ds-row-name\"><span class=\"ds-tag\"></span>hitomi_teraz</div><div class=\"ds-row-status\">播放中</div><div class=\"ds-row-vol\"><span class=\"ds-track\"><span class=\"ds-fill\"></span></span></div></div><button class=\"ds-row-x\" aria-label=\"移除\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z\"/></svg></button></div>",
+      "css": ".ds-row{display:flex;align-items:flex-start;padding:10px 4px 6px 16px;background:#16181D;color:#EDE6D6;font-family:'Noto Sans CJK TC',sans-serif} .ds-row-bulb{width:14px;height:14px;margin-top:5px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFF2C4 0%,#F2B544 65%);box-shadow:0 0 14px 6px #F2B54455;flex:none} .ds-row-body{flex:1;margin-left:14px} .ds-row-name{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px;font-weight:700} .ds-tag{width:6px;height:6px;border-radius:2px;background:#3F74C4} .ds-row-status{font-size:14px;line-height:20px;color:#E9C77C} .ds-row-vol{padding:14px 0} .ds-track{display:block;height:4px;border-radius:2px;background:#2E3139;position:relative} .ds-fill{position:absolute;left:0;top:0;bottom:0;width:70%;border-radius:2px;background:#CFC6B2} .ds-fill::after{content:'';position:absolute;right:-8px;top:-6px;width:16px;height:16px;border-radius:50%;background:#CFC6B2} .ds-row-x{width:48px;height:48px;border:0;border-radius:50%;background:none;color:#6A6D76;cursor:pointer} .ds-row-x:hover{background:#252830} .ds-row-x:focus-visible{outline:2px solid #EDE6D6;outline-offset:-2px}"
+    },
+    {
+      "name": "迷你播放列 Mini Player",
+      "kind": "custom",
+      "refersTo": "mini-player-pause",
+      "description": "Dock 頂部：小燈泡串、摘要文字、48dp 琥珀暫停鈕（只在播放中為琥珀）。",
+      "html": "<div class=\"ds-mini\"><span class=\"ds-mb ds-mf\"></span><span class=\"ds-mb\"></span><span class=\"ds-mb\"></span><span class=\"ds-mb ds-mo\"></span><span class=\"ds-mini-text\">3 台播放中 · <em>1 台異常</em></span><button class=\"ds-pause\" aria-label=\"全部暫停\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 19h4V5H6v14zm8-14v14h4V5h-4z\"/></svg></button></div>",
+      "css": ".ds-mini{display:flex;align-items:center;gap:5px;padding:10px 12px 8px 16px;background:#1C1F25;border-radius:20px 20px 0 0;color:#EDE6D6;font-family:'Noto Sans CJK TC',sans-serif} .ds-mb{width:8px;height:8px;border-radius:50%;background:#F2B544} .ds-mf{background:#E0483D} .ds-mo{background:none;border:1.5px solid #6A6D76;box-sizing:border-box} .ds-mini-text{flex:1;margin-left:7px;font-size:16px;line-height:24px} .ds-mini-text em{font-style:normal;color:#F0877E} .ds-pause{width:48px;height:48px;border:0;border-radius:50%;background:#F2B544;color:#16181D;cursor:pointer;transition:filter .15s} .ds-pause:hover{filter:brightness(1.06)} .ds-pause:focus-visible{outline:2px solid #EDE6D6;outline-offset:2px}"
+    },
+    {
+      "name": "加台輸入框 Add Input",
+      "kind": "input",
+      "refersTo": "add-input",
+      "description": "Dock 底部膠囊輸入框，無底線，尾端高井色加入鈕。",
+      "html": "<div class=\"ds-add\"><input class=\"ds-add-input\" placeholder=\"Twitch／YouTube 頻道或網址\"><button class=\"ds-add-btn\" aria-label=\"加入\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/></svg></button></div>",
+      "css": ".ds-add{display:flex;align-items:center;margin:0 16px 12px;padding:4px 4px 4px 16px;background:#252830;border-radius:26px} .ds-add-input{flex:1;border:0;background:none;color:#EDE6D6;font:400 16px/24px 'Noto Sans CJK TC',sans-serif;padding:12px 0;outline:none} .ds-add-input::placeholder{color:#B8B09E} .ds-add:focus-within{box-shadow:inset 0 0 0 1px #6A6D76} .ds-add-btn{width:40px;height:40px;border:0;border-radius:50%;background:#2C2F37;color:#EDE6D6;cursor:pointer} .ds-add-btn:hover{background:#35383F} .ds-add-btn:focus-visible{outline:2px solid #EDE6D6;outline-offset:2px}"
+    },
+    {
+      "name": "最近加過 Chip",
+      "kind": "chip",
+      "refersTo": "recent-chip",
+      "description": "36dp 膠囊，點一下加回、長按刪除。",
+      "html": "<button class=\"ds-chip\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/></svg><span>xqc</span></button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border:0;border-radius:18px;background:#252830;color:#EDE6D6;font:400 14px/20px 'Noto Sans CJK TC',sans-serif;cursor:pointer} .ds-chip svg{color:#B8B09E} .ds-chip:hover{background:#2C2F37} .ds-chip:focus-visible{outline:2px solid #EDE6D6;outline-offset:2px}"
+    },
+    {
+      "name": "提醒 Banner",
+      "kind": "card",
+      "refersTo": "reminder-banner",
+      "description": "電池最佳化（井色）或閃退（錯誤底）提醒，右下兩個文字按鈕。",
+      "html": "<div class=\"ds-banner\"><p>關閉電池最佳化，背景播放比較不會被系統砍掉</p><div class=\"ds-banner-actions\"><button>略過</button><button>前往設定</button></div></div>",
+      "css": ".ds-banner{margin:4px 16px;padding:14px 8px 4px 16px;border-radius:16px;background:#252830;color:#EDE6D6;font:400 14px/20px 'Noto Sans CJK TC',sans-serif} .ds-banner p{margin:0} .ds-banner-actions{display:flex;justify-content:flex-end} .ds-banner-actions button{border:0;background:none;color:inherit;font:500 14px/20px 'Noto Sans CJK TC',sans-serif;padding:10px 12px;border-radius:20px;cursor:pointer} .ds-banner-actions button:hover{background:#2C2F37} .ds-banner-actions button:focus-visible{outline:2px solid #EDE6D6}"
+    },
+    {
+      "name": "點數紀錄列 Point Record",
+      "kind": "custom",
+      "refersTo": "signboard-tag",
+      "description": "icon＋招牌色標與台名＋時間細節，右側增減量。",
+      "html": "<div class=\"ds-rec\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z\"/></svg><div class=\"ds-rec-body\"><div class=\"ds-rec-name\"><span class=\"ds-rec-tag\"></span>qttsix</div><div class=\"ds-rec-meta\">13:18 · 觀看 · 白金盤子 470</div></div><span class=\"ds-rec-amt\">+10</span></div>",
+      "css": ".ds-rec{display:flex;align-items:center;padding:10px 16px;background:#F6F1E7;color:#1E1B16;font-family:'Noto Sans CJK TC',sans-serif} .ds-rec svg{color:#5B5447;flex:none} .ds-rec-body{flex:1;margin-left:16px} .ds-rec-name{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px;font-weight:700} .ds-rec-tag{width:6px;height:6px;border-radius:2px;background:#4F9FB8} .ds-rec-meta{font-size:14px;line-height:20px;color:#5B5447} .ds-rec-amt{margin-left:12px;font-size:16px;line-height:24px;font-weight:700}"
+    }
+  ],
+  "narrative": {
+    "northStar": "夜市燈泡串",
+    "overview": "每台直播是一個夜市攤位，攤位上一顆燈泡：亮著就是在播，閃的在緩衝，空心的沒開台，打叉的出錯。整個 App 是深夜藍黑底（淺色模式則是暖紙色底）上的一串燈，燈泡是每一列唯一發光的東西，其他一切都安靜退後。世界感只當調味：第一眼必須輕、資訊必須直觀，狀態永遠先用文字講清楚，燈泡與顏色是輔助。\n\n密度是單手、短停留的清單密度：一個 `LazyColumn` 從上到下讀完，主要動作（暫停全部、加台）固定在底部拇指區的 Dock。介面以 Material 3 元件與 Android 導覽慣例為骨架（TopAppBar、DropdownMenu、AlertDialog、Snackbar、predictive back），世界只改顏色語意、字級與幾個自繪元件（Bulb、SignboardTag、細軌 VolumeSlider），不重寫平台行為。\n\n刻意不接 Dynamic Color：桌布取色會蓋掉燈泡的語意色。明確拒絕的參照：「音樂播放器卡片牆」與「Material 預設清單」。",
+    "keyCharacteristics": [
+      "燈泡形狀與顏色同時編碼狀態，旁邊一定有狀態文字。",
+      "琥珀只代表播放、紅只代表錯誤；Material primary 改用暖白／墨色，讓預設吃 primary 的元件不會亂花琥珀。",
+      "每台一個招牌色，只以 6dp 小色標出現，不做底色。",
+      "全 App 一套系統字體、三級字級。",
+      "平面、無陰影，深度靠 surface container 色階。"
+    ],
+    "rules": [
+      {
+        "name": "The 琥珀只代表播放 Rule",
+        "body": "琥珀出現的地方只有：亮燈與閃燈的燈泡、「播放中」文字、播放中時的全部暫停按鈕。任何裝飾、選取態、連結、進度條都不得用琥珀。Material 的 `tertiary` 雖被映射為琥珀，新元件不得以 tertiary 取色。",
+        "section": "colors"
+      },
+      {
+        "name": "The 紅只代表錯誤 Rule",
+        "body": "紅只用在錯誤狀態、異常計數、會造成資料損失的確認動作。招牌色池也排除紅。",
+        "section": "colors"
+      },
+      {
+        "name": "The 招牌不做底 Rule",
+        "body": "招牌色只以 6dp 色標出現，不做列底色、卡片底、邊框或文字色。",
+        "section": "colors"
+      },
+      {
+        "name": "The 不接 Dynamic Color Rule",
+        "body": "主題固定為 `DarkScheme` / `LightScheme` 跟隨系統深淺色，不使用 `dynamicDarkColorScheme` / `dynamicLightColorScheme`。",
+        "section": "colors"
+      },
+      {
+        "name": "The 三級字 Rule",
+        "body": "全 App 只有大（20sp）、中（16sp）、小（14sp）三個字級。新畫面不得引入第四個尺寸；需要強調時改字重，不改字級。",
+        "section": "typography"
+      },
+      {
+        "name": "The 粗體只給台名 Rule",
+        "body": "在清單中，700 字重只屬於台名與數值結果（點數增減）；狀態、說明、標題列以外的文字都用 400。",
+        "section": "typography"
+      },
+      {
+        "name": "The 只有燈會發光 Rule",
+        "body": "陰影、漸層、光暈只屬於亮燈的燈泡。容器、按鈕、卡片一律平面色塊。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 讓每台狀態同時有燈泡形狀與文字；新增狀態時先決定它屬於亮、閃、暗、空心、打叉哪一種形狀。",
+      "Do 用 `LocalLampColors` 取燈泡語意色、用 `MaterialTheme.colorScheme` 取其餘顏色；新元件的強調一律用控制色（secondary），不用 tertiary。",
+      "Do 把深度做成 surface container 色階的一級差，維持平面。",
+      "Do 只用三級字（20 / 16 / 14sp），用字重而不是字級建立層次。",
+      "Do 把會造成損失的動作做成 Snackbar 復原；無法復原的（登出、清除紀錄）用 AlertDialog 寫清後果，確認文字用錯誤紅。",
+      "Do 招牌色只做 6dp 色標，配色由 `signboardColor(channel)` 決定。"
+    ],
+    "donts": [
+      "Don't 把琥珀用在播放以外的任何地方（選取態、連結、滑桿、Switch、進度、裝飾）。",
+      "Don't 把紅用在錯誤與破壞性動作以外，也不要加進招牌色池。",
+      "Don't 接 Dynamic Color 或讓桌布配色覆蓋燈泡語意色。",
+      "Don't 把台包成卡片牆或給列加招牌色底；燈泡是每列唯一發光的東西。",
+      "Don't 加陰影或 tonal elevation 染色。",
+      "Don't 嵌入自訂字體或引入第四個字級。",
+      "Don't 用 Material 預設的 16dp 粗軌 Slider；音量軌維持 4dp 細線。",
+      "Don't 讓燈泡單獨承擔狀態（無文字、無 semantics 的燈泡不可上線）。"
+    ]
+  }
+}
