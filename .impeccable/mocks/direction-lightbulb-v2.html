@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>掛聽 夜市燈泡串 v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#0B0C0F}
+body{width:390px;height:844px;overflow:hidden;margin:24px auto;position:relative;background:#16181D;color:#EDE6D6;font-family:"Noto Sans TC",sans-serif;border-radius:24px}
+.bar{height:64px;display:flex;align-items:center;padding:0 16px}
+.bar h1{font-size:20px;font-weight:700;flex:1;letter-spacing:.04em}
+.acct{width:36px;height:36px;border-radius:50%;background:#252830;display:grid;place-items:center;font-size:14px;color:#CFC6B2}
+.sec{padding:12px 16px 4px;font-size:13px;color:#8C8677;display:flex}
+.sec span{flex:1}
+.row{display:flex;align-items:flex-start;gap:14px;padding:14px 4px 14px 16px}
+.bulb{width:14px;height:14px;border-radius:50%;flex:none;margin-top:5px}
+.on{background:radial-gradient(circle at 40% 35%,#FFF2C4,#F2B544 60%);box-shadow:0 0 12px 3px rgba(242,181,68,.28)}
+.wait{background:#F2B544;opacity:.45}
+.off{border:1.5px solid #5A5D66}
+.err{background:#E0483D;position:relative}
+.err:after{content:"";position:absolute;left:3px;right:3px;top:6px;height:2px;background:#16181D;transform:rotate(45deg)}
+.body{flex:1;min-width:0}
+.name{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px}
+.name i{width:6px;height:6px;border-radius:2px;flex:none}
+.st{font-size:14px;color:#B8B09E;margin-top:2px}
+.st.ok{color:#E9C77C}.st.bad{color:#F0877E}
+.pts{font-size:13px;color:#8C8677;margin-top:2px}
+.vol{display:flex;align-items:center;gap:10px;margin-top:10px;color:#8C8677;font-size:13px}
+.track{flex:1;height:4px;border-radius:2px;background:#2A2D35;position:relative}
+.track b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#CFC6B2}
+.x{width:48px;height:48px;display:grid;place-items:center;color:#5F5B52;font-size:18px;flex:none}
+.dim .name{color:#7B776D}
+.chips{display:flex;gap:8px;padding:6px 16px;overflow:hidden}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;background:#20232A;display:flex;align-items:center;font-size:14px;color:#CFC6B2}
+.dock{position:absolute;left:0;right:0;bottom:0;background:#1C1F25;border-radius:20px 20px 24px 24px}
+.mini{display:flex;align-items:center;gap:12px;padding:14px 16px 10px}
+.dots{display:flex;gap:5px}.dots span{width:8px;height:8px;border-radius:50%;background:#F2B544}
+.dots .w{opacity:.45}.dots .e{background:#E0483D}.dots .o{background:none;border:1.5px solid #5A5D66}
+.mini p{flex:1;font-size:15px}
+.mini p small{color:#F0877E;font-size:13px;margin-left:6px}
+.btn{width:48px;height:48px;border-radius:24px;background:#F2B544;color:#16181D;display:grid;place-items:center;font-weight:700}
+.input{margin:0 16px 20px;height:52px;border-radius:26px;background:#252830;display:flex;align-items:center;padding:0 6px 0 18px;color:#7B776D;font-size:15px}
+.input span{flex:1}
+.send{width:40px;height:40px;border-radius:20px;background:#35383F;color:#EDE6D6;display:grid;place-items:center;font-size:18px}
+</style></head><body>
+<div class="bar"><h1>掛聽</h1><div class="acct">W</div></div>
+<div class="sec"><span>正在聽</span></div>
+<div class="row"><div class="bulb err"></div><div class="body">
+  <div class="name"><i style="background:#6B4BA8"></i>valorant_tw</div>
+  <div class="st bad">連線失敗 · 30 秒後重試</div></div><div class="x">✕</div></div>
+<div class="row"><div class="bulb on"></div><div class="body">
+  <div class="name"><i style="background:#D6392F"></i>lolesports</div>
+  <div class="st ok">播放中</div><div class="pts">忠誠點數 12,340 · 這次 +60</div>
+  <div class="vol">🔊<div class="track"><b style="width:72%"></b></div></div></div><div class="x">✕</div></div>
+<div class="row"><div class="bulb on"></div><div class="body">
+  <div class="name"><i style="background:#2F8F86"></i>Lofi Girl</div>
+  <div class="st ok">播放中</div>
+  <div class="vol">🔊<div class="track"><b style="width:40%"></b></div></div></div><div class="x">✕</div></div>
+<div class="row"><div class="bulb wait"></div><div class="body">
+  <div class="name"><i style="background:#E8C547"></i>shroud</div>
+  <div class="st">插播中，稍後回到直播</div>
+  <div class="vol">🔊<div class="track"><b style="width:55%"></b></div></div></div><div class="x">✕</div></div>
+<div class="row dim"><div class="bulb off"></div><div class="body">
+  <div class="name"><i style="background:#4A4D57"></i>riotgames</div>
+  <div class="st">未開台 · 每分鐘檢查</div></div><div class="x">✕</div></div>
+<div class="sec"><span>最近加過</span></div>
+<div class="chips"><div class="chip">＋ evo</div><div class="chip">＋ @NASA</div><div class="chip">＋ esl_csgo</div></div>
+<div class="dock">
+  <div class="mini"><div class="dots"><span></span><span></span><span class="w"></span><span class="e"></span><span class="o"></span></div><p>2 台播放中<small>1 台異常</small></p><div class="btn">❚❚</div></div>
+  <div class="input"><span>頻道或網址</span><div class="send">＋</div></div>
+</div>
+</body></html>
